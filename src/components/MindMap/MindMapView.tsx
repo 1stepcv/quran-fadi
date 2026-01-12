@@ -428,51 +428,55 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
                     </View>
                 </View>
 
-                {/* Zoom Controls - Enhanced */}
-                <View style={styles.zoomControls}>
-                    <Text style={styles.zoomLabel}>{Math.round(scale * 100)}%</Text>
+                {/* Zoom Controls - Web Only */}
+                {Platform.OS === 'web' && (
+                    <View style={styles.zoomControls}>
+                        <Text style={styles.zoomLabel}>{Math.round(scale * 100)}%</Text>
 
-                    <TouchableOpacity
-                        style={[styles.zoomButton, zoomIndex >= ZOOM_LEVELS.length - 1 && styles.zoomButtonDisabled]}
-                        onPress={handleZoomIn}
-                        disabled={zoomIndex >= ZOOM_LEVELS.length - 1}
-                    >
-                        <Text style={styles.zoomButtonText}>+</Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.zoomButton, zoomIndex >= ZOOM_LEVELS.length - 1 && styles.zoomButtonDisabled]}
+                            onPress={handleZoomIn}
+                            disabled={zoomIndex >= ZOOM_LEVELS.length - 1}
+                        >
+                            <Text style={styles.zoomButtonText}>+</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                        style={[styles.zoomButton, zoomIndex <= 0 && styles.zoomButtonDisabled]}
-                        onPress={handleZoomOut}
-                        disabled={zoomIndex <= 0}
-                    >
-                        <Text style={styles.zoomButtonText}>−</Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.zoomButton, zoomIndex <= 0 && styles.zoomButtonDisabled]}
+                            onPress={handleZoomOut}
+                            disabled={zoomIndex <= 0}
+                        >
+                            <Text style={styles.zoomButtonText}>−</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity style={styles.zoomButton} onPress={handleFitToScreen}>
-                        <Text style={styles.zoomButtonText}>⊞</Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity style={styles.zoomButton} onPress={handleFitToScreen}>
+                            <Text style={styles.zoomButtonText}>⊞</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity style={styles.zoomButton} onPress={handleReset}>
-                        <Text style={styles.zoomButtonText}>⟲</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Legend */}
-                <View style={styles.legend}>
-                    <Text style={styles.legendTitle}>الدليل</Text>
-                    <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: theme.colors.rootNode }]} />
-                        <Text style={styles.legendText}>جذر (Root)</Text>
+                        <TouchableOpacity style={styles.zoomButton} onPress={handleReset}>
+                            <Text style={styles.zoomButtonText}>⟲</Text>
+                        </TouchableOpacity>
                     </View>
-                    <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: theme.colors.derivativeNode }]} />
-                        <Text style={styles.legendText}>مشتق (Derivative)</Text>
+                )}
+
+                {/* Legend - Web Only */}
+                {Platform.OS === 'web' && (
+                    <View style={styles.legend}>
+                        <Text style={styles.legendTitle}>الدليل</Text>
+                        <View style={styles.legendItem}>
+                            <View style={[styles.legendDot, { backgroundColor: theme.colors.rootNode }]} />
+                            <Text style={styles.legendText}>جذر (Root)</Text>
+                        </View>
+                        <View style={styles.legendItem}>
+                            <View style={[styles.legendDot, { backgroundColor: theme.colors.derivativeNode }]} />
+                            <Text style={styles.legendText}>مشتق (Derivative)</Text>
+                        </View>
+                        <View style={styles.legendItem}>
+                            <View style={[styles.legendRect, { backgroundColor: theme.colors.surface, borderColor: theme.colors.secondary }]} />
+                            <Text style={styles.legendText}>آية (Verse)</Text>
+                        </View>
                     </View>
-                    <View style={styles.legendItem}>
-                        <View style={[styles.legendRect, { backgroundColor: theme.colors.surface, borderColor: theme.colors.secondary }]} />
-                        <Text style={styles.legendText}>آية (Verse)</Text>
-                    </View>
-                </View>
+                )}
 
                 {/* Instructions */}
                 <View style={styles.instructions}>
