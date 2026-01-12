@@ -24,7 +24,23 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "Quran Mind Map",
+      "shortName": "QuranMap",
+      "lang": "ar",
+      "dir": "rtl",
+      "themeColor": "#085F63",
+      "backgroundColor": "#FFFFFF",
+      "startUrl": "/",
+      "display": "standalone",
+      "meta": {
+        "description": "استكشف القرآن الكريم بطريقة جديدة عبر الخرائط الذهنية للجذور والكلمات وأسماء الله الحسنى. Explore the Quran using interactive mind maps for Arabic roots and Divine Names.",
+        "keywords": "Quran, Mind Map, Islam, Arabic Roots, Names of Allah, Visualization, Tafsir, Quran Search, القرآن, خريطة ذهنية, أسماء الله الحسنى, جذور اللغة العربية",
+        "og:title": "Quran Mind Map - خريطة القرآن",
+        "og:description": "Interactive visualization of Quranic words and Names of Allah",
+        "og:type": "website",
+        "twitter:card": "summary_large_image"
+      }
     }
   }
 }
