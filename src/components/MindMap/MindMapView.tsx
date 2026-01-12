@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     Text,
     Platform,
+    useWindowDimensions,
 } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import Svg, { Line, G, Path } from 'react-native-svg';
@@ -328,6 +329,9 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
     const verseNodes = nodes.filter(n => n.type === 'verse');
     const otherNodes = nodes.filter(n => n.type !== 'verse');
 
+    const { width: windowWidth } = useWindowDimensions();
+    const showControls = Platform.OS === 'web' && windowWidth > 768;
+
     return (
         <GestureDetector gesture={composed}>
             <View
@@ -428,8 +432,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
                     </View>
                 </View>
 
-                {/* Zoom Controls - Web Only */}
-                {Platform.OS === 'web' && (
+                {/* Zoom Controls - Web & Large Screens Only */}
+                {showControls && (
                     <View style={styles.zoomControls}>
                         <Text style={styles.zoomLabel}>{Math.round(scale * 100)}%</Text>
 
@@ -459,8 +463,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
                     </View>
                 )}
 
-                {/* Legend - Web Only */}
-                {Platform.OS === 'web' && (
+                {/* Legend - Web & Large Screens Only */}
+                {showControls && (
                     <View style={styles.legend}>
                         <Text style={styles.legendTitle}>الدليل</Text>
                         <View style={styles.legendItem}>
