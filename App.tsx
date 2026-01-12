@@ -2,6 +2,7 @@
 // Main entry point with navigation setup
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts, Amiri_400Regular, Amiri_700Bold } from '@expo-google-fonts/amiri';
@@ -81,46 +82,48 @@ export default function App() {
 
   return (
     <View style={styles.container} onLayout={onLayoutRootView}>
-      <NavigationContainer>
-        <Stack.Navigator
-          initialRouteName="Home"
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.colors.background },
-            animation: 'slide_from_right',
-          }}
-        >
-          <Stack.Screen
-            name="Home"
-            component={HomeScreen}
-            options={{
-              title: 'خريطة القرآن',
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <NavigationContainer>
+          <Stack.Navigator
+            initialRouteName="Home"
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.colors.background },
+              animation: 'slide_from_right',
             }}
-          />
-          <Stack.Screen
-            name="MindMap"
-            component={MindMapScreen}
-            options={{
-              title: 'Mind Map',
-              animation: 'slide_from_bottom',
-            }}
-          />
-          <Stack.Screen
-            name="SurahList"
-            component={SurahListScreen}
-            options={{
-              title: 'فهرس السور',
-            }}
-          />
-          <Stack.Screen
-            name="QuranReader"
-            component={QuranReaderScreen}
-            options={{
-              title: 'القرآن الكريم',
-            }}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
+          >
+            <Stack.Screen
+              name="Home"
+              component={HomeScreen}
+              options={{
+                title: 'خريطة القرآن',
+              }}
+            />
+            <Stack.Screen
+              name="MindMap"
+              component={MindMapScreen}
+              options={{
+                title: 'Mind Map',
+                animation: 'slide_from_bottom',
+              }}
+            />
+            <Stack.Screen
+              name="SurahList"
+              component={SurahListScreen}
+              options={{
+                title: 'فهرس السور',
+              }}
+            />
+            <Stack.Screen
+              name="QuranReader"
+              component={QuranReaderScreen}
+              options={{
+                title: 'القرآن الكريم',
+              }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </GestureHandlerRootView>
     </View>
   );
 }

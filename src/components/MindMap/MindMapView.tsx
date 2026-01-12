@@ -9,6 +9,7 @@ import {
     Text,
     Platform,
 } from 'react-native';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import Svg, { Line, G, Path } from 'react-native-svg';
 import {
     LayoutNode,
@@ -47,6 +48,7 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
     onNodePress,
 }) => {
     const [zoomIndex, setZoomIndex] = useState(8); // Start at 1x zoom (index 8)
+    const [scale, setScale] = useState(ZOOM_LEVELS[8]); // Independent scale state
     const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
     const [selectedNode, setSelectedNode] = useState<string | null>(null);
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
@@ -61,11 +63,48 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
         return initial;
     });
 
+    // Refs for gestures
+    const startScale = useRef(1);
+    const startPan = useRef({ x: 0, y: 0 });
+
+    // Sync zoomIndex to scale when buttons are used
+    useEffect(() => {
+        setScale(ZOOM_LEVELS[zoomIndex]);
+    }, [zoomIndex]);
+
+    // Gestures
+    const panGesture = Gesture.Pan()
+        .onStart(() => {
+            startPan.current = { ...panOffset };
+        })
+        .onUpdate((e) => {
+            setPanOffset({
+                x: startPan.current.x + e.translationX,
+                y: startPan.current.y + e.translationY,
+            });
+        })
+        .runOnJS(true);
+
+    const pinchGesture = Gesture.Pinch()
+        .onStart(() => {
+            startScale.current = scale;
+        })
+        .onUpdate((e) => {
+            // Calculate new scale
+            const newScale = startScale.current * e.scale;
+            // Clamp scale
+            const clamped = Math.min(Math.max(newScale, ZOOM_LEVELS[0]), ZOOM_LEVELS[ZOOM_LEVELS.length - 1]);
+            setScale(clamped);
+        })
+        .runOnJS(true);
+
+    const composed = Gesture.Simultaneous(panGesture, pinchGesture);
+
     const scrollViewRef = useRef<ScrollView>(null);
     const horizontalScrollRef = useRef<ScrollView>(null);
     const containerRef = useRef<View>(null);
 
-    const scale = ZOOM_LEVELS[zoomIndex];
+    // const scale = ZOOM_LEVELS[zoomIndex]; // Removed derived variable
 
     // Refs to track current state in event listeners without re-binding
     const zoomIndexRef = useRef(zoomIndex);
@@ -290,157 +329,159 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
     const otherNodes = nodes.filter(n => n.type !== 'verse');
 
     return (
-        <View
-            ref={containerRef}
-            style={[styles.container, { cursor: isDragging ? 'grabbing' : 'grab' } as any]}
-            // @ts-ignore - data attribute for web
-            data-mindmap-container="true"
-        >
-            {/* Pannable content wrapper */}
+        <GestureDetector gesture={composed}>
             <View
-                style={[
-                    styles.mapContent,
-                    {
-                        transform: [
-                            { translateX: panOffset.x },
-                            { translateY: panOffset.y }
-                        ]
-                    }
-                ]}
+                ref={containerRef}
+                style={[styles.container, { cursor: isDragging ? 'grabbing' : 'grab' } as any]}
+                // @ts-ignore - data attribute for web
+                data-mindmap-container="true"
             >
-                {/* Connection Lines */}
-                <Svg
-                    width={Math.max(svgWidth, SCREEN_WIDTH)}
-                    height={Math.max(svgHeight, SCREEN_HEIGHT)}
-                    style={{ position: 'absolute', top: 0, left: 0 }}
-                >
-                    <G transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}>
-                        {connections.map((conn, index) => {
-                            // Use curved bezier paths for better visuals
-                            const midX = (conn.x1 + conn.x2) / 2;
-                            const midY = (conn.y1 + conn.y2) / 2;
-                            const controlX1 = conn.x1 + (midX - conn.x1) * 0.5;
-                            const controlY1 = conn.y1;
-                            const controlX2 = conn.x2 - (conn.x2 - midX) * 0.5;
-                            const controlY2 = conn.y2;
-
-                            return (
-                                <Path
-                                    key={`conn-${index}`}
-                                    d={`M ${conn.x1} ${conn.y1} C ${controlX1} ${controlY1}, ${controlX2} ${controlY2}, ${conn.x2} ${conn.y2}`}
-                                    stroke={conn.type === 'derivative-verse' ? theme.colors.secondary : theme.colors.lineColor}
-                                    strokeWidth={conn.type === 'derivative-verse' ? 1.5 / scale : 2 / scale}
-                                    fill="none"
-                                    strokeLinecap="round"
-                                    opacity={0.6}
-                                />
-                            );
-                        })}
-                    </G>
-                </Svg>
-
-                {/* Root and Derivative Nodes */}
+                {/* Pannable content wrapper */}
                 <View
                     style={[
-                        styles.nodesContainer,
+                        styles.mapContent,
                         {
                             transform: [
-                                { translateX: offsetX },
-                                { translateY: offsetY },
-                                { scale },
-                            ],
-                        },
+                                { translateX: panOffset.x },
+                                { translateY: panOffset.y }
+                            ]
+                        }
                     ]}
                 >
-                    {otherNodes.map(node => (
-                        <MindMapNode
-                            key={node.id}
-                            node={node}
-                            onPress={handleNodePress}
-                            isSelected={selectedNode === node.id}
-                            scale={1}
-                        />
-                    ))}
+                    {/* Connection Lines */}
+                    <Svg
+                        width={Math.max(svgWidth, SCREEN_WIDTH)}
+                        height={Math.max(svgHeight, SCREEN_HEIGHT)}
+                        style={{ position: 'absolute', top: 0, left: 0 }}
+                    >
+                        <G transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}>
+                            {connections.map((conn, index) => {
+                                // Use curved bezier paths for better visuals
+                                const midX = (conn.x1 + conn.x2) / 2;
+                                const midY = (conn.y1 + conn.y2) / 2;
+                                const controlX1 = conn.x1 + (midX - conn.x1) * 0.5;
+                                const controlY1 = conn.y1;
+                                const controlX2 = conn.x2 - (conn.x2 - midX) * 0.5;
+                                const controlY2 = conn.y2;
+
+                                return (
+                                    <Path
+                                        key={`conn-${index}`}
+                                        d={`M ${conn.x1} ${conn.y1} C ${controlX1} ${controlY1}, ${controlX2} ${controlY2}, ${conn.x2} ${conn.y2}`}
+                                        stroke={conn.type === 'derivative-verse' ? theme.colors.secondary : theme.colors.lineColor}
+                                        strokeWidth={conn.type === 'derivative-verse' ? 1.5 / scale : 2 / scale}
+                                        fill="none"
+                                        strokeLinecap="round"
+                                        opacity={0.6}
+                                    />
+                                );
+                            })}
+                        </G>
+                    </Svg>
+
+                    {/* Root and Derivative Nodes */}
+                    <View
+                        style={[
+                            styles.nodesContainer,
+                            {
+                                transform: [
+                                    { translateX: offsetX },
+                                    { translateY: offsetY },
+                                    { scale },
+                                ],
+                            },
+                        ]}
+                    >
+                        {otherNodes.map(node => (
+                            <MindMapNode
+                                key={node.id}
+                                node={node}
+                                onPress={handleNodePress}
+                                isSelected={selectedNode === node.id}
+                                scale={1}
+                            />
+                        ))}
+                    </View>
+
+                    {/* Verse Cards */}
+                    <View
+                        style={[
+                            styles.nodesContainer,
+                            {
+                                transform: [
+                                    { translateX: offsetX },
+                                    { translateY: offsetY },
+                                    { scale },
+                                ],
+                            },
+                        ]}
+                    >
+                        {verseNodes.map(node => (
+                            <MindMapNode
+                                key={node.id}
+                                node={node}
+                                onPress={handleNodePress}
+                                isSelected={selectedNode === node.id}
+                                scale={1}
+                            />
+                        ))}
+                    </View>
                 </View>
 
-                {/* Verse Cards */}
-                <View
-                    style={[
-                        styles.nodesContainer,
-                        {
-                            transform: [
-                                { translateX: offsetX },
-                                { translateY: offsetY },
-                                { scale },
-                            ],
-                        },
-                    ]}
-                >
-                    {verseNodes.map(node => (
-                        <MindMapNode
-                            key={node.id}
-                            node={node}
-                            onPress={handleNodePress}
-                            isSelected={selectedNode === node.id}
-                            scale={1}
-                        />
-                    ))}
+                {/* Zoom Controls - Enhanced */}
+                <View style={styles.zoomControls}>
+                    <Text style={styles.zoomLabel}>{Math.round(scale * 100)}%</Text>
+
+                    <TouchableOpacity
+                        style={[styles.zoomButton, zoomIndex >= ZOOM_LEVELS.length - 1 && styles.zoomButtonDisabled]}
+                        onPress={handleZoomIn}
+                        disabled={zoomIndex >= ZOOM_LEVELS.length - 1}
+                    >
+                        <Text style={styles.zoomButtonText}>+</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.zoomButton, zoomIndex <= 0 && styles.zoomButtonDisabled]}
+                        onPress={handleZoomOut}
+                        disabled={zoomIndex <= 0}
+                    >
+                        <Text style={styles.zoomButtonText}>−</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.zoomButton} onPress={handleFitToScreen}>
+                        <Text style={styles.zoomButtonText}>⊞</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.zoomButton} onPress={handleReset}>
+                        <Text style={styles.zoomButtonText}>⟲</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Legend */}
+                <View style={styles.legend}>
+                    <Text style={styles.legendTitle}>الدليل</Text>
+                    <View style={styles.legendItem}>
+                        <View style={[styles.legendDot, { backgroundColor: theme.colors.rootNode }]} />
+                        <Text style={styles.legendText}>جذر (Root)</Text>
+                    </View>
+                    <View style={styles.legendItem}>
+                        <View style={[styles.legendDot, { backgroundColor: theme.colors.derivativeNode }]} />
+                        <Text style={styles.legendText}>مشتق (Derivative)</Text>
+                    </View>
+                    <View style={styles.legendItem}>
+                        <View style={[styles.legendRect, { backgroundColor: theme.colors.surface, borderColor: theme.colors.secondary }]} />
+                        <Text style={styles.legendText}>آية (Verse)</Text>
+                    </View>
+                </View>
+
+                {/* Instructions */}
+                <View style={styles.instructions}>
+                    <Text style={styles.instructionText}>
+                        استخدم أزرار التكبير والتصغير • اسحب للتنقل • اضغط على الآيات لقراءتها كاملة
+                    </Text>
                 </View>
             </View>
-
-            {/* Zoom Controls - Enhanced */}
-            <View style={styles.zoomControls}>
-                <Text style={styles.zoomLabel}>{Math.round(scale * 100)}%</Text>
-
-                <TouchableOpacity
-                    style={[styles.zoomButton, zoomIndex >= ZOOM_LEVELS.length - 1 && styles.zoomButtonDisabled]}
-                    onPress={handleZoomIn}
-                    disabled={zoomIndex >= ZOOM_LEVELS.length - 1}
-                >
-                    <Text style={styles.zoomButtonText}>+</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={[styles.zoomButton, zoomIndex <= 0 && styles.zoomButtonDisabled]}
-                    onPress={handleZoomOut}
-                    disabled={zoomIndex <= 0}
-                >
-                    <Text style={styles.zoomButtonText}>−</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.zoomButton} onPress={handleFitToScreen}>
-                    <Text style={styles.zoomButtonText}>⊞</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.zoomButton} onPress={handleReset}>
-                    <Text style={styles.zoomButtonText}>⟲</Text>
-                </TouchableOpacity>
-            </View>
-
-            {/* Legend */}
-            <View style={styles.legend}>
-                <Text style={styles.legendTitle}>الدليل</Text>
-                <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: theme.colors.rootNode }]} />
-                    <Text style={styles.legendText}>جذر (Root)</Text>
-                </View>
-                <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: theme.colors.derivativeNode }]} />
-                    <Text style={styles.legendText}>مشتق (Derivative)</Text>
-                </View>
-                <View style={styles.legendItem}>
-                    <View style={[styles.legendRect, { backgroundColor: theme.colors.surface, borderColor: theme.colors.secondary }]} />
-                    <Text style={styles.legendText}>آية (Verse)</Text>
-                </View>
-            </View>
-
-            {/* Instructions */}
-            <View style={styles.instructions}>
-                <Text style={styles.instructionText}>
-                    استخدم أزرار التكبير والتصغير • اسحب للتنقل • اضغط على الآيات لقراءتها كاملة
-                </Text>
-            </View>
-        </View >
+        </GestureDetector>
     );
 };
 
