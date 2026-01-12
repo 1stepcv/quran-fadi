@@ -12,6 +12,7 @@ import {
     FlatList,
     Dimensions,
     Modal,
+    useWindowDimensions,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { findRoot, getRootData } from '../services/rootService';
@@ -63,6 +64,8 @@ const sampleAllahNames = ['الرحمن', 'الرحيم', 'الملك', 'الق�
 const exampleSearches = ['الكتاب', 'يؤمنون', 'الصلاة', 'الجنة', 'النار', 'العلم'];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
+    const { width } = useWindowDimensions();
+    const isMobile = width < 768;
     const [searchQuery, setSearchQuery] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -520,31 +523,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
             {/* Top Bar - Search + Buttons */}
             <View style={styles.topBar}>
-                <View style={styles.searchRow}>
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="ابحث عن كلمة عربية..."
-                        placeholderTextColor={theme.colors.textSecondary}
-                        value={searchQuery}
-                        onChangeText={setSearchQuery}
-                        onSubmitEditing={handleSearch}
-                        returnKeyType="search"
-                    />
-                    <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
-                        <Text style={styles.searchButtonText}>🔍</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={styles.navButton}
-                        onPress={() => navigation.navigate('SurahList')}
-                    >
-                        <Text style={styles.navButtonText}>📖 السور</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.navButton, styles.namesButton]}
-                        onPress={handleNamesOfAllah}
-                    >
-                        <Text style={styles.navButtonText}>✨ الأسماء</Text>
-                    </TouchableOpacity>
+                <View style={[styles.searchRow, isMobile && styles.searchRowMobile]}>
+                    {/* Search Group */}
+                    <View style={[styles.searchGroup, isMobile && styles.searchGroupMobile]}>
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="ابحث عن كلمة عربية..."
+                            placeholderTextColor={theme.colors.textSecondary}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            onSubmitEditing={handleSearch}
+                            returnKeyType="search"
+                        />
+                        <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
+                            <Text style={styles.searchButtonText}>🔍</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Nav Group */}
+                    <View style={[styles.navGroup, isMobile && styles.navGroupMobile]}>
+                        <TouchableOpacity
+                            style={[styles.navButton, isMobile && styles.navButtonMobile]}
+                            onPress={() => navigation.navigate('SurahList')}
+                        >
+                            <Text style={styles.navButtonText}>📖 السور</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[
+                                styles.navButton,
+                                styles.namesButton,
+                                isMobile && styles.navButtonMobile
+                            ]}
+                            onPress={handleNamesOfAllah}
+                        >
+                            <Text style={styles.navButtonText}>✨ الأسماء</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </View>
 
@@ -552,7 +566,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             <View style={styles.examplesRow}>
                 <Text style={styles.examplesLabel}>أمثلة:</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.examplesScroll}>
-                    {[...exampleSearches, ...sampleAllahNames.slice(0, 4)].map(word => (
+                    {[...exampleSearches, ...sampleAllahNames.slice(0, 4)].reverse().map(word => (
                         <TouchableOpacity
                             key={word}
                             style={styles.exampleChip}
@@ -670,9 +684,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                             >
                                 {Object.entries(groupedFilteredVerses).map(([derivative, verses]) => (
                                     <View key={derivative} style={styles.derivativeGroup}>
-                                        {/* Derivative header - shown once */}
-                                        <View style={styles.derivativeHeader}>
-                                            <Text style={styles.derivativeHeaderText}>{derivative}</Text>
+                                        {/* Derivative header - compact, shown once */}
+                                        <View style={styles.derivativeHeaderRow}>
+                                            <View style={styles.derivativeHeaderCompact}>
+                                                <Text style={styles.derivativeHeaderText}>{derivative}</Text>
+                                            </View>
                                             <Text style={styles.derivativeHeaderCount}>{verses.length} آية</Text>
                                         </View>
                                         {/* All verses for this derivative */}
@@ -774,11 +790,38 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '600',
     },
+    // Responsive Styles
+    searchRowMobile: {
+        flexDirection: 'column',
+        gap: 12,
+    },
+    searchGroup: {
+        flex: 1,
+        flexDirection: 'row',
+        gap: 8,
+    },
+    searchGroupMobile: {
+        width: '100%',
+    },
+    navGroup: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    navGroupMobile: {
+        width: '100%',
+        flexDirection: 'row',
+        gap: 8,
+    },
+    navButtonMobile: {
+        flex: 1, // Split width equally
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     examplesRow: {
         backgroundColor: theme.colors.surface,
         paddingVertical: 10,
         paddingHorizontal: 16,
-        flexDirection: 'row',
+        flexDirection: 'row-reverse',
         alignItems: 'center',
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.lineColor,
@@ -786,11 +829,14 @@ const styles = StyleSheet.create({
     examplesLabel: {
         fontSize: 14,
         color: theme.colors.textSecondary,
-        marginRight: 10,
+        marginLeft: 10,
     },
     examplesScroll: {
         flexDirection: 'row',
         gap: 8,
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        flexGrow: 1, // Ensure it takes available width to push content to end
     },
     exampleChip: {
         backgroundColor: theme.colors.background,
@@ -1206,15 +1252,28 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         marginBottom: 8,
     },
+    derivativeHeaderRow: {
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        gap: 12,
+        marginBottom: 8,
+    },
+    derivativeHeaderCompact: {
+        backgroundColor: theme.colors.secondary,
+        paddingVertical: 8,
+        paddingHorizontal: 16,
+        borderRadius: 20,
+    },
     derivativeHeaderText: {
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: 'bold',
         color: '#fff',
         fontFamily: theme.fonts.arabic,
     },
     derivativeHeaderCount: {
         fontSize: 14,
-        color: 'rgba(255,255,255,0.8)',
+        color: theme.colors.textSecondary,
+        fontWeight: '500',
     },
 });
 
