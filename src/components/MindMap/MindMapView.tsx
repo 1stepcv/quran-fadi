@@ -299,10 +299,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
             {/* Pannable content wrapper */}
             <View
                 style={[
-                    styles.pannableContent,
+                    styles.mapContent,
                     {
-                        width: Math.max(svgWidth * 2, SCREEN_WIDTH * 2),
-                        height: Math.max(svgHeight * 2, SCREEN_HEIGHT * 2),
                         transform: [
                             { translateX: panOffset.x },
                             { translateY: panOffset.y }
@@ -314,7 +312,7 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
                 <Svg
                     width={Math.max(svgWidth, SCREEN_WIDTH)}
                     height={Math.max(svgHeight, SCREEN_HEIGHT)}
-                    style={StyleSheet.absoluteFill}
+                    style={{ position: 'absolute', top: 0, left: 0 }}
                 >
                     <G transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}>
                         {connections.map((conn, index) => {
@@ -450,12 +448,14 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: theme.colors.background,
+        overflow: 'hidden', // Critical for preventing spillover
     },
-    scrollContent: {
-        flexGrow: 1,
-    },
-    pannableContent: {
-        overflow: 'visible',
+    mapContent: {
+        // This view behaves like the 'canvas'
+        position: 'absolute',
+        width: '100%',
+        height: '100%',
+        // We do *not* set overflow hidden here, because children need to be visible as we translate this view
     },
     nodesContainer: {
         position: 'absolute',
