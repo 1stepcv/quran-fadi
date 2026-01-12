@@ -1,9 +1,10 @@
-// Surah List Screen
+// Surah List Screen - Compact Grid Layout
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, SafeAreaView, StatusBar, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, StatusBar, TextInput } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { theme } from '../styles/theme';
 import { getAllSurahs } from '../services/quranService';
+import { surahsMap } from '../data/surahsData';
 
 type RootStackParamList = {
     Home: undefined;
@@ -37,18 +38,6 @@ export const SurahListScreen: React.FC<SurahListScreenProps> = ({ navigation }) 
         });
     };
 
-    const renderItem = ({ item }: { item: { number: number; arabic: string; english: string } }) => (
-        <TouchableOpacity style={styles.itemContainer} onPress={() => handleSurahPress(item)}>
-            <View style={styles.numberBadge}>
-                <Text style={styles.numberText}>{item.number}</Text>
-            </View>
-            <View style={styles.textContainer}>
-                <Text style={styles.arabicName}>{item.arabic}</Text>
-                <Text style={styles.englishName}>{item.english}</Text>
-            </View>
-        </TouchableOpacity>
-    );
-
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
@@ -58,7 +47,7 @@ export const SurahListScreen: React.FC<SurahListScreenProps> = ({ navigation }) 
                 <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
                     <Text style={styles.backButtonText}>←</Text>
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>الفهرس</Text>
+                <Text style={styles.headerTitle}>الفهرس - 114 سورة</Text>
                 <View style={{ width: 40 }} />
             </View>
 
@@ -67,18 +56,45 @@ export const SurahListScreen: React.FC<SurahListScreenProps> = ({ navigation }) 
                 <TextInput
                     style={styles.searchInput}
                     placeholder="ابحث عن سورة..."
+                    placeholderTextColor={theme.colors.textSecondary}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     textAlign="right"
                 />
             </View>
 
-            <FlatList
-                data={filteredSurahs}
-                renderItem={renderItem}
-                keyExtractor={item => item.number.toString()}
-                contentContainerStyle={styles.listContent}
-            />
+            {/* Legend */}
+            <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, styles.makkiDot]} />
+                    <Text style={styles.legendText}>مكية</Text>
+                </View>
+                <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, styles.madaniDot]} />
+                    <Text style={styles.legendText}>مدنية</Text>
+                </View>
+            </View>
+
+            {/* Grid - RTL flow with flexWrap */}
+            <ScrollView contentContainerStyle={styles.gridContainer}>
+                <View style={styles.grid}>
+                    {filteredSurahs.map(item => {
+                        const surahInfo = surahsMap[item.number];
+                        const isMakki = surahInfo?.type === 'مكية';
+
+                        return (
+                            <TouchableOpacity
+                                key={item.number}
+                                style={[styles.card, isMakki ? styles.makkiCard : styles.madaniCard]}
+                                onPress={() => handleSurahPress(item)}
+                            >
+                                <Text style={styles.surahNumber}>{item.number}</Text>
+                                <Text style={styles.surahName}>{item.arabic}</Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+            </ScrollView>
         </SafeAreaView>
     );
 };
@@ -109,57 +125,86 @@ const styles = StyleSheet.create({
         fontFamily: theme.fonts.arabic,
     },
     searchContainer: {
-        padding: 16,
+        padding: 10,
         backgroundColor: theme.colors.surface,
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.lineColor,
     },
     searchInput: {
         backgroundColor: theme.colors.background,
-        padding: 12,
+        padding: 8,
         borderRadius: 8,
-        fontSize: 16,
+        fontSize: 14,
         fontFamily: theme.fonts.arabic,
         textAlign: 'right'
     },
-    listContent: {
+    legend: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        gap: 24,
+        paddingVertical: 8,
+        backgroundColor: theme.colors.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
+    legendItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    legendDot: {
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+    },
+    makkiDot: {
+        backgroundColor: '#C8E6C9',
+        borderWidth: 1,
+        borderColor: '#4CAF50',
+    },
+    madaniDot: {
+        backgroundColor: '#BBDEFB',
+        borderWidth: 1,
+        borderColor: '#2196F3',
+    },
+    legendText: {
+        fontSize: 12,
+        color: theme.colors.text,
+    },
+    gridContainer: {
         padding: 8,
     },
-    itemContainer: {
-        flexDirection: 'row-reverse',
-        alignItems: 'center',
-        padding: 16,
-        backgroundColor: theme.colors.surface,
-        marginBottom: 8,
+    grid: {
+        flexDirection: 'row-reverse', // RTL - start from right
+        flexWrap: 'wrap',
+        justifyContent: 'flex-start',
+    },
+    card: {
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        margin: 4,
         borderRadius: 8,
+        alignItems: 'center',
         ...theme.shadows.small,
     },
-    numberBadge: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: theme.colors.primaryLight,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginLeft: 16,
+    makkiCard: {
+        backgroundColor: '#E8F5E9',
+        borderWidth: 1,
+        borderColor: '#4CAF50',
     },
-    numberText: {
-        color: theme.colors.primaryDark,
-        fontWeight: 'bold',
+    madaniCard: {
+        backgroundColor: '#E3F2FD',
+        borderWidth: 1,
+        borderColor: '#2196F3',
     },
-    textContainer: {
-        flex: 1,
-        alignItems: 'flex-end',
+    surahNumber: {
+        fontSize: 10,
+        color: theme.colors.textSecondary,
     },
-    arabicName: {
-        fontSize: 18,
+    surahName: {
+        fontSize: 14,
         fontWeight: 'bold',
         color: theme.colors.text,
         fontFamily: theme.fonts.arabic,
-    },
-    englishName: {
-        fontSize: 14,
-        color: theme.colors.textSecondary,
-        marginTop: 4,
     },
 });

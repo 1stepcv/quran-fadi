@@ -52,7 +52,7 @@ export function getVersesByRoot(root: string): VerseWithInfo[] {
     const rootData = rootDerivatives[root];
     if (!rootData) return [];
 
-    return rootData.verseRefs
+    return rootData.allVerseRefs
         .map(ref => getVerse(ref))
         .filter((v): v is VerseWithInfo => v !== null);
 }
@@ -143,8 +143,8 @@ export function getVerseWithHighlights(
     const normalizedText = normalizeArabic(verse.text);
 
     // Find positions of derivatives in the text
-    for (const derivative of rootData.derivatives) {
-        const normalizedDerivative = normalizeArabic(derivative);
+    for (const derivInfo of rootData.derivatives) {
+        const normalizedDerivative = normalizeArabic(derivInfo.word);
         let pos = 0;
 
         while ((pos = normalizedText.indexOf(normalizedDerivative, pos)) !== -1) {
@@ -187,23 +187,20 @@ export function groupVersesByDerivative(
 
     const groups: Record<string, VerseWithInfo[]> = {};
 
-    for (const derivative of rootData.derivatives) {
+    // New structure: derivatives is an array of DerivativeInfo objects
+    for (const derivInfo of rootData.derivatives) {
         const matchingVerses: VerseWithInfo[] = [];
 
-        for (const verseRef of rootData.verseRefs) {
+        // Use the occurrences from the derivative info directly
+        for (const verseRef of derivInfo.occurrences) {
             const verse = getVerse(verseRef);
-            if (!verse) continue;
-
-            const normalizedVerse = normalizeArabic(verse.text);
-            const normalizedDerivative = normalizeArabic(derivative);
-
-            if (normalizedVerse.includes(normalizedDerivative)) {
+            if (verse) {
                 matchingVerses.push(verse);
             }
         }
 
         if (matchingVerses.length > 0) {
-            groups[derivative] = matchingVerses;
+            groups[derivInfo.word] = matchingVerses;
         }
     }
 

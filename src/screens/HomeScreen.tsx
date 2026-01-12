@@ -1,5 +1,5 @@
-// Home Screen - Main search interface
-import React, { useState, useCallback } from 'react';
+// Home Screen - Main search interface with inline results and word popup
+import React, { useState, useCallback, useMemo } from 'react';
 import {
     View,
     Text,
@@ -7,26 +7,26 @@ import {
     SafeAreaView,
     StatusBar,
     ScrollView,
-    Image,
-    Dimensions,
     TouchableOpacity,
+    TextInput,
+    FlatList,
+    Dimensions,
+    Modal,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { SearchInput, ExampleSearches } from '../components/SearchInput';
 import { findRoot, getRootData } from '../services/rootService';
-import { groupVersesByDerivative, searchVerses, getGroupsForKeywords } from '../services/quranService';
+import { groupVersesByDerivative, searchVerses, getGroupsForKeywords, getVerse, getAdjacentVerse, VerseWithInfo } from '../services/quranService';
 import { theme } from '../styles/theme';
 import { namesOfAllah } from '../data/namesOfAllah';
-import { namesHierarchy } from '../data/namesHierarchy';
+import { surahsMap } from '../data/surahsData';
 
 type RootStackParamList = {
     Home: undefined;
-    MindMap: {
+    RootSearch: {
         root: string;
         searchWord: string;
         derivatives: string[];
         groupedVerses: Record<string, Array<{ verseKey: string; text: string; surahName: string }>>;
-        hierarchyData?: Array<{ name: string; children: string[] }>;
     };
     SurahList: undefined;
     QuranReader: { surahNumber: number; surahName: string };
@@ -38,224 +38,691 @@ interface HomeScreenProps {
     navigation: HomeScreenNavigationProp;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+interface VerseResult {
+    verseKey: string;
+    text: string;
+    surahName: string;
+    derivative: string;
+    surahType: 'مكية' | 'مدنية';
+    prevVerses: VerseWithInfo[];
+    nextVerses: VerseWithInfo[];
+}
+
+interface PopupVerse {
+    verse: VerseWithInfo;
+    prevVerses: VerseWithInfo[];
+    nextVerses: VerseWithInfo[];
+}
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+// Sample Allah names for quick search
+const sampleAllahNames = ['الرحمن', 'الرحيم', 'الملك', 'القدوس', 'السلام', 'المؤمن', 'العزيز', 'الجبار'];
+
+// Example search words
+const exampleSearches = ['الكتاب', 'يؤمنون', 'الصلاة', 'الجنة', 'النار', 'العلم'];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
+    const [searchQuery, setSearchQuery] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const handleSearch = useCallback(async (query: string) => {
+    // Search results state
+    const [searchResults, setSearchResults] = useState<{
+        root: string;
+        searchWord: string;
+        derivatives: string[];
+        groupedVerses: Record<string, VerseResult[]>;
+    } | null>(null);
+
+    // Filters
+    const [selectedDerivatives, setSelectedDerivatives] = useState<Set<string>>(new Set());
+    const [surahTypeFilter, setSurahTypeFilter] = useState<'all' | 'مكية' | 'مدنية'>('all');
+
+    // Popup modal state
+    const [popupVisible, setPopupVisible] = useState(false);
+    const [popupWord, setPopupWord] = useState('');
+    const [popupRoot, setPopupRoot] = useState('');
+    const [popupVerses, setPopupVerses] = useState<PopupVerse[]>([]);
+    const [popupLoading, setPopupLoading] = useState(false);
+
+    const performSearch = useCallback(async (query: string) => {
+        if (!query.trim()) return;
+
         setIsLoading(true);
         setError(null);
+        setSelectedDerivatives(new Set());
+        setSurahTypeFilter('all');
 
         try {
-            // Find the root of the search word
             const root = findRoot(query);
 
             if (root) {
-                // Get root data
                 const rootData = getRootData(root);
                 if (rootData) {
-                    // Group verses by derivative
                     const groupedVerses = groupVersesByDerivative(root);
 
-                    // Navigate to mind map screen
-                    navigation.navigate('MindMap', {
+                    // Add surah type and expand arrays to each verse
+                    const enrichedGroupedVerses: Record<string, VerseResult[]> = {};
+                    for (const [deriv, verses] of Object.entries(groupedVerses)) {
+                        enrichedGroupedVerses[deriv] = verses.map(v => {
+                            const surahNum = parseInt(v.verseKey.split(':')[0]);
+                            return {
+                                verseKey: v.verseKey,
+                                text: v.text,
+                                surahName: v.surahNameAr,
+                                derivative: deriv,
+                                surahType: surahsMap[surahNum]?.type || 'مكية',
+                                prevVerses: [],
+                                nextVerses: []
+                            };
+                        });
+                    }
+
+                    setSearchResults({
                         root,
                         searchWord: query,
-                        derivatives: rootData.derivatives,
-                        groupedVerses: Object.fromEntries(
-                            Object.entries(groupedVerses).map(([key, verses]) => [
-                                key,
-                                verses.map(v => ({
-                                    verseKey: v.verseKey,
-                                    text: v.text,
-                                    surahName: v.surahNameAr,
-                                })),
-                            ])
-                        ),
+                        derivatives: rootData.derivatives.map(d => d.word),
+                        groupedVerses: enrichedGroupedVerses
                     });
                     return;
                 }
             }
 
-            // Fallback: Search verses directly
+            // Fallback: direct search
             const verses = searchVerses(query);
-
             if (verses.length > 0) {
-                const groupedVerses = {
-                    [query]: verses.map(v => ({
+                const enrichedVerses = verses.map(v => {
+                    const surahNum = parseInt(v.verseKey.split(':')[0]);
+                    return {
                         verseKey: v.verseKey,
                         text: v.text,
-                        surahName: v.surahNameAr
-                    }))
-                };
+                        surahName: v.surahNameAr,
+                        derivative: query,
+                        surahType: surahsMap[surahNum]?.type || 'مكية' as const,
+                        prevVerses: [] as VerseWithInfo[],
+                        nextVerses: [] as VerseWithInfo[]
+                    };
+                });
 
-                navigation.navigate('MindMap', {
+                setSearchResults({
                     root: query,
                     searchWord: query,
                     derivatives: [query],
-                    groupedVerses,
+                    groupedVerses: { [query]: enrichedVerses }
                 });
                 return;
             }
 
             setError(`لم يتم العثور على نتائج للكلمة "${query}"`);
+            setSearchResults(null);
         } catch (err) {
             setError('حدث خطأ أثناء البحث');
             console.error(err);
         } finally {
             setIsLoading(false);
         }
+    }, []);
+
+    const handleSearch = useCallback(() => {
+        performSearch(searchQuery);
+    }, [searchQuery, performSearch]);
+
+    const handleExamplePress = useCallback((word: string) => {
+        setSearchQuery(word);
+        performSearch(word);
+    }, [performSearch]);
+
+    const handleNamesOfAllah = useCallback(() => {
+        navigation.navigate('RootSearch', {
+            root: 'أسماء الله الحسنى',
+            searchWord: '',
+            derivatives: namesOfAllah,
+            groupedVerses: getGroupsForKeywords(namesOfAllah)
+        });
     }, [navigation]);
 
-    const handleNamesOfAllah = useCallback(async () => {
-        setIsLoading(true);
-        // Use timeout to allow UI to show loading state
-        setTimeout(() => {
-            try {
-                const groups = getGroupsForKeywords(namesOfAllah);
-                // Filter out names with no verses (shouldn't happen but good practice)
-                const validNames = namesOfAllah.filter(n => groups[n] && groups[n].length > 0);
+    // Handle word click - show popup instead of changing main search
+    const handleWordClick = useCallback(async (word: string) => {
+        const cleanWord = word.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '').trim();
+        if (cleanWord.length < 2) return;
 
-                navigation.navigate('MindMap', {
-                    root: 'أسماء الله الحسنى',
-                    searchWord: '',
-                    derivatives: validNames,
-                    groupedVerses: groups,
-                    hierarchyData: namesHierarchy
-                });
-            } catch (error) {
-                console.error("Error processing Names of Allah:", error);
-                setError("حدث خطأ أثناء تحميل البيانات");
-            } finally {
-                setIsLoading(false);
+        setPopupWord(word);
+        setPopupVisible(true);
+        setPopupLoading(true);
+
+        try {
+            const root = findRoot(cleanWord);
+            setPopupRoot(root || cleanWord);
+
+            let foundVerses: VerseWithInfo[] = [];
+
+            if (root) {
+                const rootData = getRootData(root);
+                if (rootData && rootData.allVerseRefs) {
+                    foundVerses = rootData.allVerseRefs
+                        .slice(0, 30)
+                        .map(ref => getVerse(ref))
+                        .filter((v): v is VerseWithInfo => v !== null);
+                }
             }
-        }, 100);
-    }, [navigation]);
+
+            if (foundVerses.length === 0) {
+                foundVerses = searchVerses(cleanWord).slice(0, 30);
+            }
+
+            setPopupVerses(foundVerses.map(v => ({
+                verse: v,
+                prevVerses: [],
+                nextVerses: []
+            })));
+        } catch (err) {
+            console.error('Error in word popup search:', err);
+        } finally {
+            setPopupLoading(false);
+        }
+    }, []);
+
+    // Add prev/next verse in main results
+    const addVerseToResult = useCallback((verseKey: string, derivative: string, direction: 'prev' | 'next') => {
+        if (!searchResults) return;
+
+        setSearchResults(prev => {
+            if (!prev) return prev;
+            const newGrouped = { ...prev.groupedVerses };
+            const derivVerses = [...(newGrouped[derivative] || [])];
+
+            const index = derivVerses.findIndex(v => v.verseKey === verseKey);
+            if (index === -1) return prev;
+
+            const item = { ...derivVerses[index] };
+
+            if (direction === 'prev') {
+                const earliestKey = item.prevVerses.length > 0
+                    ? item.prevVerses[item.prevVerses.length - 1].verseKey
+                    : item.verseKey;
+                const prevVerse = getAdjacentVerse(earliestKey, 'prev');
+                if (prevVerse) {
+                    item.prevVerses = [...item.prevVerses, prevVerse];
+                }
+            } else {
+                const latestKey = item.nextVerses.length > 0
+                    ? item.nextVerses[item.nextVerses.length - 1].verseKey
+                    : item.verseKey;
+                const nextVerse = getAdjacentVerse(latestKey, 'next');
+                if (nextVerse) {
+                    item.nextVerses = [...item.nextVerses, nextVerse];
+                }
+            }
+
+            derivVerses[index] = item;
+            newGrouped[derivative] = derivVerses;
+            return { ...prev, groupedVerses: newGrouped };
+        });
+    }, [searchResults]);
+
+    // Add prev/next verse in popup
+    const addVerseToPopup = useCallback((index: number, direction: 'prev' | 'next') => {
+        setPopupVerses(prev => {
+            const newVerses = [...prev];
+            const item = { ...newVerses[index] };
+
+            if (direction === 'prev') {
+                const earliestKey = item.prevVerses.length > 0
+                    ? item.prevVerses[item.prevVerses.length - 1].verseKey
+                    : item.verse.verseKey;
+                const prevVerse = getAdjacentVerse(earliestKey, 'prev');
+                if (prevVerse) {
+                    item.prevVerses = [...item.prevVerses, prevVerse];
+                }
+            } else {
+                const latestKey = item.nextVerses.length > 0
+                    ? item.nextVerses[item.nextVerses.length - 1].verseKey
+                    : item.verse.verseKey;
+                const nextVerse = getAdjacentVerse(latestKey, 'next');
+                if (nextVerse) {
+                    item.nextVerses = [...item.nextVerses, nextVerse];
+                }
+            }
+
+            newVerses[index] = item;
+            return newVerses;
+        });
+    }, []);
+
+    const closePopup = useCallback(() => {
+        setPopupVisible(false);
+        setPopupWord('');
+        setPopupRoot('');
+        setPopupVerses([]);
+    }, []);
+
+    // Filter and group results by derivative
+    const groupedFilteredVerses = useMemo(() => {
+        if (!searchResults) return {};
+
+        const result: Record<string, VerseResult[]> = {};
+
+        const derivsToShow = selectedDerivatives.size > 0
+            ? Array.from(selectedDerivatives)
+            : Object.keys(searchResults.groupedVerses);
+
+        for (const deriv of derivsToShow) {
+            let verses = searchResults.groupedVerses[deriv] || [];
+
+            if (surahTypeFilter !== 'all') {
+                verses = verses.filter(v => v.surahType === surahTypeFilter);
+            }
+
+            if (verses.length > 0) {
+                result[deriv] = verses;
+            }
+        }
+
+        return result;
+    }, [searchResults, selectedDerivatives, surahTypeFilter]);
+
+    // Get active derivatives with counts
+    const activeDerivatives = useMemo(() => {
+        if (!searchResults) return [];
+        return searchResults.derivatives.filter(d =>
+            searchResults.groupedVerses[d] && searchResults.groupedVerses[d].length > 0
+        );
+    }, [searchResults]);
+
+    const toggleDerivative = useCallback((deriv: string) => {
+        setSelectedDerivatives(prev => {
+            const newSet = new Set(prev);
+            if (newSet.has(deriv)) {
+                newSet.delete(deriv);
+            } else {
+                newSet.add(deriv);
+            }
+            return newSet;
+        });
+    }, []);
+
+    // Render clickable text with highlighting
+    const renderClickableText = (text: string, wordsToHighlight: string[], onWordClick: (word: string) => void) => {
+        const words = text.split(/(\s+)/);
+        return words.map((word, index) => {
+            const cleanWord = word.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
+            let isMatch = false;
+
+            for (const highlight of wordsToHighlight) {
+                const cleanHighlight = highlight.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
+                if ((cleanWord.includes(cleanHighlight) || cleanHighlight.includes(cleanWord)) && word.trim().length > 1) {
+                    isMatch = true;
+                    break;
+                }
+            }
+
+            if (word.trim().length > 1) {
+                return (
+                    <Text
+                        key={index}
+                        style={isMatch ? styles.highlightedWord : undefined}
+                        onPress={() => onWordClick(word)}
+                    >
+                        {word}
+                    </Text>
+                );
+            }
+            return <Text key={index}>{word}</Text>;
+        });
+    };
+
+    // Render verse card with arrows - verses flow inline
+    const renderVerseItem = (item: VerseResult) => {
+        const [surah, ayah] = item.verseKey.split(':');
+        const highlightList = selectedDerivatives.size > 0 ? Array.from(selectedDerivatives) : [item.derivative];
+
+        // Build continuous text: prev verses + main verse + next verses
+        const allVerses: Array<{ text: string; verseKey: string; isMain?: boolean }> = [
+            ...item.prevVerses.slice().reverse().map(v => ({ text: v.text, verseKey: v.verseKey })),
+            { text: item.text, verseKey: item.verseKey, isMain: true },
+            ...item.nextVerses.map(v => ({ text: v.text, verseKey: v.verseKey }))
+        ];
+
+        return (
+            <View style={styles.verseCard} key={item.verseKey}>
+                {/* Header on the RIGHT side */}
+                <View style={styles.verseHeaderRight}>
+                    <Text style={styles.verseRef}>
+                        {item.prevVerses.length > 0 || item.nextVerses.length > 0
+                            ? `آية ${allVerses[0].verseKey.split(':')[1]} - ${allVerses[allVerses.length - 1].verseKey.split(':')[1]}`
+                            : `آية ${ayah}`
+                        }
+                    </Text>
+                    <View style={[styles.surahTypeBadge, item.surahType === 'مدنية' && styles.madaniBadge]}>
+                        <Text style={styles.surahTypeText}>{item.surahType}</Text>
+                    </View>
+                    <Text style={styles.surahName}>{item.surahName}</Text>
+                </View>
+
+                {/* Verse content with arrows */}
+                <View style={styles.verseWithArrows}>
+                    <TouchableOpacity
+                        style={styles.arrowButton}
+                        onPress={() => addVerseToResult(item.verseKey, item.derivative, 'next')}
+                    >
+                        <Text style={styles.arrowText}>◀</Text>
+                        {item.nextVerses.length > 0 && (
+                            <Text style={styles.arrowCount}>{item.nextVerses.length}</Text>
+                        )}
+                    </TouchableOpacity>
+
+                    <View style={styles.verseContent}>
+                        {/* All verses flow as one continuous text */}
+                        <Text style={styles.verseText}>
+                            {allVerses.map((v, idx) => (
+                                <Text key={idx}>
+                                    {v.isMain
+                                        ? renderClickableText(v.text, highlightList, handleWordClick)
+                                        : <Text style={styles.adjacentVerseInline}>{v.text}</Text>
+                                    }
+                                    <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
+                                        {' '}﴿{v.verseKey.split(':')[1]}﴾{' '}
+                                    </Text>
+                                </Text>
+                            ))}
+                        </Text>
+                    </View>
+
+                    <TouchableOpacity
+                        style={styles.arrowButton}
+                        onPress={() => addVerseToResult(item.verseKey, item.derivative, 'prev')}
+                    >
+                        <Text style={styles.arrowText}>▶</Text>
+                        {item.prevVerses.length > 0 && (
+                            <Text style={styles.arrowCount}>{item.prevVerses.length}</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
+            </View>
+        );
+    };
+
+    // Render popup verse card - verses flow inline
+    const renderPopupVerse = (item: PopupVerse, index: number) => {
+        const surahNum = parseInt(item.verse.verseKey.split(':')[0]);
+        const ayahNum = item.verse.verseKey.split(':')[1];
+        const surahInfo = surahsMap[surahNum];
+
+        // Build continuous text
+        const allVerses: Array<{ text: string; verseKey: string; isMain?: boolean }> = [
+            ...item.prevVerses.slice().reverse().map(v => ({ text: v.text, verseKey: v.verseKey })),
+            { text: item.verse.text, verseKey: item.verse.verseKey, isMain: true },
+            ...item.nextVerses.map(v => ({ text: v.text, verseKey: v.verseKey }))
+        ];
+
+        return (
+            <View key={`popup-${index}`} style={styles.popupVerseCard}>
+                <View style={styles.verseHeader}>
+                    <View style={styles.verseInfo}>
+                        <Text style={styles.surahName}>{surahInfo?.arabic}</Text>
+                        <View style={[styles.surahTypeBadge, surahInfo?.type === 'مدنية' && styles.madaniBadge]}>
+                            <Text style={styles.surahTypeText}>{surahInfo?.type}</Text>
+                        </View>
+                        <Text style={styles.verseRef}>
+                            {item.prevVerses.length > 0 || item.nextVerses.length > 0
+                                ? `آية ${allVerses[0].verseKey.split(':')[1]} - ${allVerses[allVerses.length - 1].verseKey.split(':')[1]}`
+                                : `آية ${ayahNum}`
+                            }
+                        </Text>
+                    </View>
+                </View>
+
+                <View style={styles.verseWithArrows}>
+                    <TouchableOpacity
+                        style={styles.arrowButton}
+                        onPress={() => addVerseToPopup(index, 'next')}
+                    >
+                        <Text style={styles.arrowText}>◀</Text>
+                        {item.nextVerses.length > 0 && (
+                            <Text style={styles.arrowCount}>{item.nextVerses.length}</Text>
+                        )}
+                    </TouchableOpacity>
+
+                    <View style={styles.verseContent}>
+                        <Text style={styles.verseText}>
+                            {allVerses.map((v, idx) => (
+                                <Text key={idx}>
+                                    {v.isMain
+                                        ? renderClickableText(v.text, [popupWord], handleWordClick)
+                                        : <Text style={styles.adjacentVerseInline}>{v.text}</Text>
+                                    }
+                                    <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
+                                        {' '}﴿{v.verseKey.split(':')[1]}﴾{' '}
+                                    </Text>
+                                </Text>
+                            ))}
+                        </Text>
+                    </View>
+
+                    <TouchableOpacity
+                        style={styles.arrowButton}
+                        onPress={() => addVerseToPopup(index, 'prev')}
+                    >
+                        <Text style={styles.arrowText}>▶</Text>
+                        {item.prevVerses.length > 0 && (
+                            <Text style={styles.arrowCount}>{item.prevVerses.length}</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
+            </View>
+        );
+    };
 
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
 
-            <ScrollView
-                style={styles.scrollView}
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled"
-            >
-                {/* Header */}
-                <View style={styles.header}>
-                    <View style={styles.headerDecor} />
-                    <Text style={styles.title}>خريطة القرآن</Text>
-                    <Text style={styles.subtitle}>Quran Mind Map</Text>
-                    <Text style={styles.description}>
-                        ابحث عن أي كلمة لاكتشاف جذرها ومشتقاتها في القرآن الكريم
-                    </Text>
+            {/* Top Bar - Search + Buttons */}
+            <View style={styles.topBar}>
+                <View style={styles.searchRow}>
+                    <TextInput
+                        style={styles.searchInput}
+                        placeholder="ابحث عن كلمة عربية..."
+                        placeholderTextColor={theme.colors.textSecondary}
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        onSubmitEditing={handleSearch}
+                        returnKeyType="search"
+                    />
+                    <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
+                        <Text style={styles.searchButtonText}>🔍</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.navButton}
+                        onPress={() => navigation.navigate('SurahList')}
+                    >
+                        <Text style={styles.navButtonText}>📖 السور</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.navButton, styles.namesButton]}
+                        onPress={handleNamesOfAllah}
+                    >
+                        <Text style={styles.navButtonText}>✨ الأسماء</Text>
+                    </TouchableOpacity>
                 </View>
+            </View>
 
-                {/* Search Section */}
-                <View style={styles.searchSection}>
-                    <SearchInput onSearch={handleSearch} isLoading={isLoading} />
+            {/* Examples Row */}
+            <View style={styles.examplesRow}>
+                <Text style={styles.examplesLabel}>أمثلة:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.examplesScroll}>
+                    {[...exampleSearches, ...sampleAllahNames.slice(0, 4)].map(word => (
+                        <TouchableOpacity
+                            key={word}
+                            style={styles.exampleChip}
+                            onPress={() => handleExamplePress(word)}
+                        >
+                            <Text style={styles.exampleChipText}>{word}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </ScrollView>
+            </View>
 
+            {/* Main Content */}
+            <View style={styles.mainContent}>
+                {/* Left Sidebar - Filters */}
+                {searchResults && (
+                    <View style={styles.sidebar}>
+                        <Text style={styles.sidebarTitle}>تصفية النتائج</Text>
+
+                        {/* Surah Type Filter */}
+                        <View style={styles.filterSection}>
+                            <Text style={styles.filterLabel}>نوع السورة:</Text>
+                            {(['all', 'مكية', 'مدنية'] as const).map(type => (
+                                <TouchableOpacity
+                                    key={type}
+                                    style={[styles.filterOption, surahTypeFilter === type && styles.filterOptionActive]}
+                                    onPress={() => setSurahTypeFilter(type)}
+                                >
+                                    <Text style={[styles.filterOptionText, surahTypeFilter === type && styles.filterOptionTextActive]}>
+                                        {type === 'all' ? 'الكل' : type}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        {/* Derivatives Filter */}
+                        <View style={styles.filterSection}>
+                            <Text style={styles.filterLabel}>المشتقات ({activeDerivatives.length}):</Text>
+                            {selectedDerivatives.size > 0 && (
+                                <TouchableOpacity
+                                    style={styles.clearFilters}
+                                    onPress={() => setSelectedDerivatives(new Set())}
+                                >
+                                    <Text style={styles.clearFiltersText}>✕ مسح</Text>
+                                </TouchableOpacity>
+                            )}
+                            <ScrollView style={styles.derivativesList} showsVerticalScrollIndicator={false}>
+                                {activeDerivatives.map(deriv => {
+                                    const isSelected = selectedDerivatives.has(deriv);
+                                    const count = searchResults.groupedVerses[deriv]?.length || 0;
+                                    return (
+                                        <TouchableOpacity
+                                            key={deriv}
+                                            style={[styles.derivativeFilter, isSelected && styles.derivativeFilterActive]}
+                                            onPress={() => toggleDerivative(deriv)}
+                                        >
+                                            <Text style={[styles.derivativeFilterText, isSelected && styles.derivativeFilterTextActive]}>
+                                                {deriv}
+                                            </Text>
+                                            <Text style={[styles.derivativeCount, isSelected && styles.derivativeCountActive]}>
+                                                {count}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                        </View>
+                    </View>
+                )}
+
+                {/* Results Area */}
+                <View style={[styles.resultsArea, !searchResults && styles.resultsAreaFull]}>
                     {error && (
                         <View style={styles.errorContainer}>
                             <Text style={styles.errorText}>{error}</Text>
                         </View>
                     )}
+
+                    {!searchResults && !error && (
+                        <View style={styles.welcomeView}>
+                            <Text style={styles.welcomeTitle}>خريطة القرآن</Text>
+                            <Text style={styles.welcomeSubtitle}>Quran Mind Map</Text>
+                            <Text style={styles.welcomeText}>
+                                ابحث عن أي كلمة لاكتشاف جذرها ومشتقاتها في القرآن الكريم
+                            </Text>
+                            <View style={styles.statsRow}>
+                                <View style={styles.statBox}>
+                                    <Text style={styles.statNumber}>6236</Text>
+                                    <Text style={styles.statLabel}>آية</Text>
+                                </View>
+                                <View style={styles.statBox}>
+                                    <Text style={styles.statNumber}>114</Text>
+                                    <Text style={styles.statLabel}>سورة</Text>
+                                </View>
+                                <View style={styles.statBox}>
+                                    <Text style={styles.statNumber}>1922</Text>
+                                    <Text style={styles.statLabel}>جذر</Text>
+                                </View>
+                            </View>
+                        </View>
+                    )}
+
+                    {searchResults && (
+                        <>
+                            <View style={styles.resultsHeader}>
+                                <Text style={styles.resultsTitle}>
+                                    نتائج البحث: {searchResults.searchWord}
+                                </Text>
+                                <Text style={styles.resultsSubtitle}>
+                                    جذر: {searchResults.root} | {Object.values(groupedFilteredVerses).flat().length} آية | اضغط ◀▶ لإضافة آيات
+                                </Text>
+                            </View>
+                            <ScrollView
+                                contentContainerStyle={styles.versesList}
+                                showsVerticalScrollIndicator={false}
+                            >
+                                {Object.entries(groupedFilteredVerses).map(([derivative, verses]) => (
+                                    <View key={derivative} style={styles.derivativeGroup}>
+                                        {/* Derivative header - shown once */}
+                                        <View style={styles.derivativeHeader}>
+                                            <Text style={styles.derivativeHeaderText}>{derivative}</Text>
+                                            <Text style={styles.derivativeHeaderCount}>{verses.length} آية</Text>
+                                        </View>
+                                        {/* All verses for this derivative */}
+                                        {verses.map(verse => renderVerseItem(verse))}
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        </>
+                    )}
                 </View>
+            </View>
 
-                {/* Example Searches */}
-                <ExampleSearches onSelect={handleSearch} />
+            {/* Word Popup Modal */}
+            <Modal
+                visible={popupVisible}
+                animationType="slide"
+                transparent={true}
+                onRequestClose={closePopup}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <View style={styles.modalHeader}>
+                            <TouchableOpacity onPress={closePopup} style={styles.closeButton}>
+                                <Text style={styles.closeButtonText}>✕</Text>
+                            </TouchableOpacity>
+                            <View style={styles.modalHeaderContent}>
+                                <Text style={styles.modalTitle}>{popupWord}</Text>
+                                {popupRoot && <Text style={styles.modalSubtitle}>جذر: {popupRoot}</Text>}
+                            </View>
+                            <View style={styles.resultCount}>
+                                <Text style={styles.resultCountText}>{popupVerses.length} آية</Text>
+                            </View>
+                        </View>
 
-                {/* Quran Reader Link */}
-                <View style={{ marginVertical: 20, paddingHorizontal: 20 }}>
-                    <TouchableOpacity
-                        style={{
-                            backgroundColor: theme.colors.secondary,
-                            padding: 16,
-                            borderRadius: 12,
-                            alignItems: 'center',
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            ...theme.shadows.medium,
-                        }}
-                        onPress={() => navigation.navigate('SurahList')}
-                    >
-                        <Text style={{
-                            color: theme.colors.textOnPrimary,
-                            fontSize: 18,
-                            fontWeight: 'bold',
-                            fontFamily: theme.fonts.arabic,
-                            marginRight: 8
-                        }}>
-                            📖 تصفح السور
-                        </Text>
-                    </TouchableOpacity>
+                        {popupLoading ? (
+                            <View style={styles.loadingContainer}>
+                                <Text style={styles.loadingText}>جاري البحث...</Text>
+                            </View>
+                        ) : (
+                            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
+                                {popupVerses.map((item, index) => renderPopupVerse(item, index))}
+                            </ScrollView>
+                        )}
 
-                    {/* Names of Allah Button */}
-                    <TouchableOpacity
-                        style={{
-                            backgroundColor: theme.colors.primary,
-                            padding: 16,
-                            borderRadius: 12,
-                            alignItems: 'center',
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            ...theme.shadows.medium,
-                            marginTop: 12,
-                        }}
-                        onPress={handleNamesOfAllah}
-                        disabled={isLoading}
-                    >
-                        <Text style={{
-                            color: theme.colors.textOnPrimary,
-                            fontSize: 18,
-                            fontWeight: 'bold',
-                            fontFamily: theme.fonts.arabic,
-                            marginRight: 8
-                        }}>
-                            ✨ أسماء الله الحسنى
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Info Section */}
-                <View style={styles.infoSection}>
-                    <View style={styles.infoCard}>
-                        <Text style={styles.infoIcon}>🌳</Text>
-                        <Text style={styles.infoTitle}>استكشف الجذور</Text>
-                        <Text style={styles.infoText}>
-                            اكتشف كيف ترتبط الكلمات العربية في القرآن من خلال جذورها الثلاثية
-                        </Text>
+                        <View style={styles.modalFooter}>
+                            <Text style={styles.modalFooterText}>◀ ▶ أضف آيات | اضغط على كلمة للبحث عنها</Text>
+                        </View>
                     </View>
-
-                    <View style={styles.infoCard}>
-                        <Text style={styles.infoIcon}>📖</Text>
-                        <Text style={styles.infoTitle}>اقرأ الآيات</Text>
-                        <Text style={styles.infoText}>
-                            اضغط على أي آية لقراءتها كاملة مع معلومات السورة
-                        </Text>
-                    </View>
-
-                    <View style={styles.infoCard}>
-                        <Text style={styles.infoIcon}>🔍</Text>
-                        <Text style={styles.infoTitle}>تصفح المشتقات</Text>
-                        <Text style={styles.infoText}>
-                            شاهد جميع المشتقات من نفس الجذر وأين وردت في القرآن
-                        </Text>
-                    </View>
                 </View>
-
-                {/* Footer */}
-                <View style={styles.footer}>
-                    <Text style={styles.footerText}>
-                        القرآن الكريم - رواية حفص عن عاصم
-                    </Text>
-                    <Text style={styles.footerSubtext}>
-                        بالتشكيل القرآني الكامل
-                    </Text>
-                </View>
-            </ScrollView>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -265,123 +732,489 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: theme.colors.background,
     },
-    scrollView: {
-        flex: 1,
-    },
-    scrollContent: {
-        paddingBottom: 32,
-    },
-    header: {
+    topBar: {
         backgroundColor: theme.colors.primary,
-        paddingTop: 40,
-        paddingBottom: 48,
-        paddingHorizontal: 24,
-        alignItems: 'center',
-        borderBottomLeftRadius: 32,
-        borderBottomRightRadius: 32,
-        marginBottom: -24,
-        zIndex: 1,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
     },
-    headerDecor: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 4,
+    searchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    searchInput: {
+        flex: 1,
+        backgroundColor: '#fff',
+        borderRadius: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        fontSize: 16,
+        textAlign: 'right',
+        writingDirection: 'rtl',
+    },
+    searchButton: {
+        backgroundColor: theme.colors.secondary,
+        borderRadius: 8,
+        padding: 10,
+    },
+    searchButtonText: {
+        fontSize: 18,
+    },
+    navButton: {
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+    namesButton: {
         backgroundColor: theme.colors.secondary,
     },
-    title: {
-        fontSize: 36,
-        fontWeight: 'bold',
-        color: theme.colors.textOnPrimary,
-        writingDirection: 'rtl',
-    },
-    subtitle: {
-        fontSize: 16,
-        color: theme.colors.secondary,
-        marginTop: 4,
-    },
-    description: {
+    navButtonText: {
+        color: '#fff',
         fontSize: 14,
-        color: theme.colors.textOnPrimary,
-        opacity: 0.9,
-        textAlign: 'center',
-        marginTop: 16,
-        writingDirection: 'rtl',
-        lineHeight: 22,
+        fontWeight: '600',
     },
-    searchSection: {
-        marginTop: 40,
-        paddingHorizontal: 0,
+    examplesRow: {
+        backgroundColor: theme.colors.surface,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
+    examplesLabel: {
+        fontSize: 14,
+        color: theme.colors.textSecondary,
+        marginRight: 10,
+    },
+    examplesScroll: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    exampleChip: {
+        backgroundColor: theme.colors.background,
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderWidth: 1,
+        borderColor: theme.colors.lineColor,
+    },
+    exampleChipText: {
+        fontSize: 14,
+        color: theme.colors.text,
+    },
+    mainContent: {
+        flex: 1,
+        flexDirection: 'row',
+    },
+    sidebar: {
+        width: 200,
+        backgroundColor: theme.colors.surface,
+        borderRightWidth: 1,
+        borderRightColor: theme.colors.lineColor,
+        padding: 12,
+    },
+    sidebarTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.colors.primary,
+        marginBottom: 16,
+        textAlign: 'right',
+    },
+    filterSection: {
+        marginBottom: 20,
+    },
+    filterLabel: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: theme.colors.text,
+        marginBottom: 8,
+        textAlign: 'right',
+    },
+    filterOption: {
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        marginBottom: 4,
+        backgroundColor: theme.colors.background,
+    },
+    filterOptionActive: {
+        backgroundColor: theme.colors.primary,
+    },
+    filterOptionText: {
+        fontSize: 14,
+        color: theme.colors.text,
+        textAlign: 'right',
+    },
+    filterOptionTextActive: {
+        color: '#fff',
+    },
+    clearFilters: {
+        marginBottom: 8,
+    },
+    clearFiltersText: {
+        fontSize: 12,
+        color: theme.colors.error,
+        textAlign: 'right',
+    },
+    derivativesList: {
+        maxHeight: 300,
+    },
+    derivativeFilter: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 6,
+        marginBottom: 4,
+        backgroundColor: theme.colors.background,
+    },
+    derivativeFilterActive: {
+        backgroundColor: theme.colors.primary,
+    },
+    derivativeFilterText: {
+        fontSize: 13,
+        color: theme.colors.text,
+    },
+    derivativeFilterTextActive: {
+        color: '#fff',
+    },
+    derivativeCount: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        backgroundColor: theme.colors.lineColor,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 8,
+    },
+    derivativeCountActive: {
+        backgroundColor: 'rgba(255,255,255,0.3)',
+        color: '#fff',
+    },
+    resultsArea: {
+        flex: 1,
+        padding: 16,
+    },
+    resultsAreaFull: {
+        padding: 24,
     },
     errorContainer: {
-        marginTop: 16,
-        marginHorizontal: 16,
         backgroundColor: 'rgba(244, 67, 54, 0.1)',
-        borderRadius: theme.borderRadius.md,
+        borderRadius: 8,
         padding: 12,
-        borderWidth: 1,
-        borderColor: theme.colors.error,
+        marginBottom: 16,
     },
     errorText: {
         color: theme.colors.error,
         textAlign: 'center',
-        fontSize: 14,
-        writingDirection: 'rtl',
     },
-    infoSection: {
-        paddingHorizontal: 16,
-        marginTop: 32,
-        gap: 12,
-    },
-    infoCard: {
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.borderRadius.lg,
-        padding: 20,
-        flexDirection: 'row',
+    welcomeView: {
+        flex: 1,
+        justifyContent: 'center',
         alignItems: 'center',
-        flexWrap: 'wrap',
-        ...theme.shadows.small,
     },
-    infoIcon: {
-        fontSize: 32,
-        marginRight: 16,
+    welcomeTitle: {
+        fontSize: 42,
+        fontWeight: 'bold',
+        color: theme.colors.primary,
+        marginBottom: 8,
     },
-    infoTitle: {
+    welcomeSubtitle: {
+        fontSize: 18,
+        color: theme.colors.secondary,
+        marginBottom: 24,
+    },
+    welcomeText: {
         fontSize: 16,
+        color: theme.colors.textSecondary,
+        textAlign: 'center',
+        maxWidth: 400,
+        lineHeight: 24,
+    },
+    statsRow: {
+        flexDirection: 'row',
+        gap: 24,
+        marginTop: 32,
+    },
+    statBox: {
+        alignItems: 'center',
+        backgroundColor: theme.colors.surface,
+        padding: 16,
+        borderRadius: 12,
+        minWidth: 80,
+    },
+    statNumber: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        color: theme.colors.primary,
+    },
+    statLabel: {
+        fontSize: 14,
+        color: theme.colors.textSecondary,
+        marginTop: 4,
+    },
+    resultsHeader: {
+        marginBottom: 16,
+    },
+    resultsTitle: {
+        fontSize: 20,
         fontWeight: 'bold',
         color: theme.colors.text,
-        flex: 1,
-        writingDirection: 'rtl',
-    },
-    infoText: {
-        fontSize: 13,
-        color: theme.colors.textSecondary,
-        marginTop: 4,
-        width: '100%',
-        paddingLeft: 48,
-        writingDirection: 'rtl',
         textAlign: 'right',
     },
-    footer: {
-        marginTop: 40,
-        alignItems: 'center',
-        paddingVertical: 24,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.lineColor,
-        marginHorizontal: 16,
-    },
-    footerText: {
+    resultsSubtitle: {
         fontSize: 14,
-        color: theme.colors.primary,
-        fontWeight: '600',
-        writingDirection: 'rtl',
+        color: theme.colors.textSecondary,
+        textAlign: 'right',
+        marginTop: 4,
     },
-    footerSubtext: {
+    versesList: {
+        paddingBottom: 32,
+    },
+    verseCard: {
+        backgroundColor: theme.colors.surface,
+        borderRadius: 12,
+        marginBottom: 12,
+        overflow: 'hidden',
+        ...theme.shadows.small,
+    },
+    verseWithArrows: {
+        flexDirection: 'row',
+        alignItems: 'stretch',
+    },
+    arrowButton: {
+        width: 44,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: theme.colors.lineColor,
+    },
+    arrowText: {
+        fontSize: 18,
+        color: theme.colors.primary,
+    },
+    arrowCount: {
+        fontSize: 10,
+        color: '#fff',
+        backgroundColor: theme.colors.primary,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 8,
+        marginTop: 4,
+    },
+    verseContent: {
+        flex: 1,
+        padding: 12,
+    },
+    verseHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+        paddingBottom: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
+    verseInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    surahName: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: theme.colors.primary,
+    },
+    surahTypeBadge: {
+        backgroundColor: '#E8F5E9',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 8,
+    },
+    madaniBadge: {
+        backgroundColor: '#E3F2FD',
+    },
+    surahTypeText: {
+        fontSize: 11,
+        color: theme.colors.text,
+        fontWeight: '600',
+    },
+    verseRef: {
         fontSize: 12,
         color: theme.colors.textSecondary,
+    },
+    derivativeBadge: {
+        backgroundColor: theme.colors.secondary,
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+    },
+    derivativeBadgeText: {
+        fontSize: 12,
+        color: '#fff',
+        fontWeight: 'bold',
+    },
+    verseText: {
+        fontSize: 20,
+        lineHeight: 36,
+        color: theme.colors.text,
+        textAlign: 'right',
+        fontFamily: theme.fonts.arabic,
+    },
+    highlightedWord: {
+        backgroundColor: 'rgba(212, 175, 55, 0.4)',
+        color: theme.colors.primary,
+        fontWeight: 'bold',
+    },
+    adjacentVerse: {
+        backgroundColor: 'rgba(212, 175, 55, 0.1)',
+        padding: 12,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: theme.colors.lineColor,
+    },
+    adjacentVerseText: {
+        fontSize: 18,
+        lineHeight: 32,
+        color: theme.colors.text,
+        textAlign: 'right',
+        fontFamily: theme.fonts.arabic,
+    },
+    adjacentVerseNumber: {
+        fontSize: 14,
+        color: theme.colors.primary,
+    },
+    // Modal styles
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.6)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalContainer: {
+        width: SCREEN_WIDTH * 0.9,
+        maxHeight: SCREEN_HEIGHT * 0.8,
+        backgroundColor: theme.colors.background,
+        borderRadius: 16,
+        overflow: 'hidden',
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 16,
+        backgroundColor: theme.colors.primary,
+    },
+    closeButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    closeButtonText: {
+        color: '#fff',
+        fontSize: 18,
+        fontWeight: 'bold',
+    },
+    modalHeaderContent: {
+        flex: 1,
+        alignItems: 'center',
+    },
+    modalTitle: {
+        fontSize: 22,
+        fontWeight: 'bold',
+        color: '#fff',
+        fontFamily: theme.fonts.arabic,
+    },
+    modalSubtitle: {
+        fontSize: 14,
+        color: theme.colors.secondary,
         marginTop: 4,
-        writingDirection: 'rtl',
+    },
+    resultCount: {
+        backgroundColor: theme.colors.secondary,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 12,
+    },
+    resultCountText: {
+        color: '#fff',
+        fontWeight: 'bold',
+        fontSize: 14,
+    },
+    loadingContainer: {
+        padding: 40,
+        alignItems: 'center',
+    },
+    loadingText: {
+        fontSize: 16,
+        color: theme.colors.textSecondary,
+    },
+    modalScroll: {
+        flex: 1,
+    },
+    modalContent: {
+        padding: 12,
+    },
+    popupVerseCard: {
+        backgroundColor: theme.colors.surface,
+        borderRadius: 12,
+        marginBottom: 12,
+        overflow: 'hidden',
+        ...theme.shadows.small,
+    },
+    modalFooter: {
+        padding: 12,
+        backgroundColor: theme.colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.lineColor,
+        alignItems: 'center',
+    },
+    modalFooterText: {
+        fontSize: 12,
+        color: theme.colors.textSecondary,
+    },
+    adjacentVerseInline: {
+        color: theme.colors.textSecondary,
+    },
+    mainVerseNumber: {
+        fontSize: 16,
+        color: theme.colors.primary,
+        fontWeight: 'bold',
+    },
+    verseHeaderRight: {
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
+    derivativeGroup: {
+        marginBottom: 24,
+    },
+    derivativeHeader: {
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: theme.colors.secondary,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        borderRadius: 8,
+        marginBottom: 8,
+    },
+    derivativeHeaderText: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#fff',
+        fontFamily: theme.fonts.arabic,
+    },
+    derivativeHeaderCount: {
+        fontSize: 14,
+        color: 'rgba(255,255,255,0.8)',
     },
 });
 

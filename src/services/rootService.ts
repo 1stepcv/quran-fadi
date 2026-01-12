@@ -98,12 +98,12 @@ export function findRoot(word: string): string | null {
 
     // Search through all derivatives for a match
     for (const [root, data] of Object.entries(rootDerivatives)) {
-        for (const derivative of data.derivatives) {
-            const normalizedDerivative = normalizeArabic(derivative);
+        for (const derivInfo of data.derivatives) {
+            const normalizedDerivative = normalizeArabic(derivInfo.word);
             if (normalizedDerivative === normalized ||
                 normalizedDerivative === stripped ||
                 normalizedDerivative === fullyStripped ||
-                derivative === word) {
+                derivInfo.word === word) {
                 return root;
             }
         }
@@ -134,8 +134,8 @@ export function searchRoots(query: string): RootInfo[] {
         }
 
         // Check if any derivative matches
-        for (const derivative of data.derivatives) {
-            if (normalizeArabic(derivative).includes(normalizedQuery) || derivative.includes(query)) {
+        for (const derivInfo of data.derivatives) {
+            if (normalizeArabic(derivInfo.word).includes(normalizedQuery) || derivInfo.word.includes(query)) {
                 results.push(data);
                 break;
             }
@@ -151,7 +151,7 @@ export function searchRoots(query: string): RootInfo[] {
 export function getDerivatives(root: string): string[] {
     const data = rootDerivatives[root];
     if (!data) return [];
-    return data.derivatives;
+    return data.derivatives.map(d => d.word);
 }
 
 /**
@@ -160,7 +160,7 @@ export function getDerivatives(root: string): string[] {
 export function getVerseRefs(root: string): string[] {
     const data = rootDerivatives[root];
     if (!data) return [];
-    return data.verseRefs;
+    return data.allVerseRefs;
 }
 
 /**
@@ -184,5 +184,5 @@ export function getAllRoots(): string[] {
 export function getRootOccurrenceCount(root: string): number {
     const data = rootDerivatives[root];
     if (!data) return 0;
-    return data.verseRefs.length;
+    return data.allVerseRefs.length;
 }

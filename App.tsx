@@ -9,7 +9,7 @@ import { useFonts, Amiri_400Regular, Amiri_700Bold } from '@expo-google-fonts/am
 import * as SplashScreen from 'expo-splash-screen';
 
 import { HomeScreen } from './src/screens/HomeScreen';
-import { MindMapScreen } from './src/screens/MindMapScreen';
+import { RootSearchScreen } from './src/screens/RootSearchScreen';
 import { SurahListScreen } from './src/screens/SurahListScreen';
 import { QuranReaderScreen } from './src/screens/QuranReaderScreen';
 import { theme } from './src/styles/theme';
@@ -20,7 +20,7 @@ SplashScreen.preventAutoHideAsync();
 // Define navigation types
 export type RootStackParamList = {
   Home: undefined;
-  MindMap: {
+  RootSearch: {
     root: string;
     searchWord: string;
     derivatives: string[];
@@ -100,10 +100,10 @@ export default function App() {
               }}
             />
             <Stack.Screen
-              name="MindMap"
-              component={MindMapScreen}
+              name="RootSearch"
+              component={RootSearchScreen}
               options={{
-                title: 'Mind Map',
+                title: 'بحث الجذور',
                 animation: 'slide_from_bottom',
               }}
             />
