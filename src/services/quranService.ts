@@ -1,7 +1,10 @@
-// Quran Service - Handles verse lookups and searches
 import { verses, verseMap, Verse } from '../data/versesData';
-import { surahNames, rootDerivatives } from '../data/wordsDataIndex';
+import { rootDerivatives } from '../data/wordsDataIndex';
+import { surahsMap } from '../data/surahsData';
 import { removeDiacritics, normalizeArabic } from './rootService';
+
+const surahNames = surahsMap;
+
 
 export interface VerseWithInfo extends Verse {
     surahName: string;

@@ -81,6 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // Filters
     const [selectedDerivatives, setSelectedDerivatives] = useState<Set<string>>(new Set());
     const [surahTypeFilter, setSurahTypeFilter] = useState<'all' | 'مكية' | 'مدنية'>('all');
+    const [surahFilterOpen, setSurahFilterOpen] = useState(false);
 
     // Popup modal state
     const [popupVisible, setPopupVisible] = useState(false);
@@ -566,7 +567,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             <View style={styles.examplesRow}>
                 <Text style={styles.examplesLabel}>أمثلة:</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.examplesScroll}>
-                    {[...exampleSearches, ...sampleAllahNames.slice(0, 4)].reverse().map(word => (
+                    {[...exampleSearches, ...sampleAllahNames.slice(0, 4)].map(word => (
                         <TouchableOpacity
                             key={word}
                             style={styles.exampleChip}
@@ -579,59 +580,136 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             </View>
 
             {/* Main Content */}
-            <View style={styles.mainContent}>
+            <View style={[styles.mainContent, isMobile && styles.mainContentMobile]}>
                 {/* Left Sidebar - Filters */}
                 {searchResults && (
-                    <View style={styles.sidebar}>
-                        <Text style={styles.sidebarTitle}>تصفية النتائج</Text>
+                    <View style={[styles.sidebar, isMobile && styles.sidebarMobile]}>
+                        {!isMobile && <Text style={styles.sidebarTitle}>تصفية النتائج</Text>}
 
                         {/* Surah Type Filter */}
-                        <View style={styles.filterSection}>
-                            <Text style={styles.filterLabel}>نوع السورة:</Text>
-                            {(['all', 'مكية', 'مدنية'] as const).map(type => (
-                                <TouchableOpacity
-                                    key={type}
-                                    style={[styles.filterOption, surahTypeFilter === type && styles.filterOptionActive]}
-                                    onPress={() => setSurahTypeFilter(type)}
-                                >
-                                    <Text style={[styles.filterOptionText, surahTypeFilter === type && styles.filterOptionTextActive]}>
-                                        {type === 'all' ? 'الكل' : type}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
+                        <View style={[styles.filterSection, isMobile && styles.filterSectionMobile]}>
+                            {isMobile ? (
+                                <View style={styles.mobileFilterRow}>
+                                    <Text style={[styles.filterLabel, styles.filterLabelMobile]}>نوع السورة:</Text>
+                                    <View style={styles.dropdownContainerMobile}>
+                                        <TouchableOpacity
+                                            style={styles.dropdownHeader}
+                                            onPress={() => setSurahFilterOpen(!surahFilterOpen)}
+                                        >
+                                            <Text style={styles.dropdownHeaderText}>
+                                                {surahTypeFilter === 'all' ? 'الكل' : surahTypeFilter}
+                                            </Text>
+                                            <Text style={styles.dropdownArrow}>{surahFilterOpen ? '▲' : '▼'}</Text>
+                                        </TouchableOpacity>
+                                        {surahFilterOpen && (
+                                            <View style={styles.dropdownList}>
+                                                {(['all', 'مكية', 'مدنية'] as const).map(type => (
+                                                    <TouchableOpacity
+                                                        key={type}
+                                                        style={[styles.dropdownOption, surahTypeFilter === type && styles.dropdownOptionActive]}
+                                                        onPress={() => {
+                                                            setSurahTypeFilter(type);
+                                                            setSurahFilterOpen(false);
+                                                        }}
+                                                    >
+                                                        <Text style={[styles.dropdownOptionText, surahTypeFilter === type && styles.dropdownOptionTextActive]}>
+                                                            {type === 'all' ? 'الكل' : type}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </View>
+                                        )}
+                                    </View>
+                                </View>
+                            ) : (
+                                <>
+                                    <Text style={styles.filterLabel}>نوع السورة:</Text>
+                                    {(['all', 'مكية', 'مدنية'] as const).map(type => (
+                                        <TouchableOpacity
+                                            key={type}
+                                            style={[styles.filterOption, surahTypeFilter === type && styles.filterOptionActive]}
+                                            onPress={() => setSurahTypeFilter(type)}
+                                        >
+                                            <Text style={[styles.filterOptionText, surahTypeFilter === type && styles.filterOptionTextActive]}>
+                                                {type === 'all' ? 'الكل' : type}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </>
+                            )}
                         </View>
 
                         {/* Derivatives Filter */}
-                        <View style={styles.filterSection}>
-                            <Text style={styles.filterLabel}>المشتقات ({activeDerivatives.length}):</Text>
-                            {selectedDerivatives.size > 0 && (
-                                <TouchableOpacity
-                                    style={styles.clearFilters}
-                                    onPress={() => setSelectedDerivatives(new Set())}
-                                >
-                                    <Text style={styles.clearFiltersText}>✕ مسح</Text>
-                                </TouchableOpacity>
+                        <View style={[styles.filterSection, isMobile && styles.filterSectionMobile]}>
+                            {isMobile ? (
+                                <View style={styles.mobileFilterRow}>
+                                    <Text style={[styles.filterLabel, styles.filterLabelMobile]}>المشتقات:</Text>
+                                    <ScrollView
+                                        style={[styles.derivativesList, styles.derivativesListInlineMobile]}
+                                        contentContainerStyle={styles.derivativesListContentMobile}
+                                        showsHorizontalScrollIndicator={false}
+                                        horizontal={true}
+                                    >
+                                        {activeDerivatives.map(deriv => {
+                                            const isSelected = selectedDerivatives.has(deriv);
+                                            const count = searchResults.groupedVerses[deriv]?.length || 0;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={deriv}
+                                                    style={[
+                                                        styles.derivativeFilter,
+                                                        isSelected && styles.derivativeFilterActive,
+                                                        styles.derivativeFilterMobile
+                                                    ]}
+                                                    onPress={() => toggleDerivative(deriv)}
+                                                >
+                                                    <Text style={[styles.derivativeFilterText, isSelected && styles.derivativeFilterTextActive]}>
+                                                        {deriv}
+                                                    </Text>
+                                                    <Text style={[styles.derivativeCount, isSelected && styles.derivativeCountActive]}>
+                                                        {count}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+                                </View>
+                            ) : (
+                                <>
+                                    <View style={styles.filterHeaderRow}>
+                                        <Text style={styles.filterLabel}>المشتقات ({activeDerivatives.length}):</Text>
+                                        {selectedDerivatives.size > 0 && (
+                                            <TouchableOpacity
+                                                style={styles.clearFilters}
+                                                onPress={() => setSelectedDerivatives(new Set())}
+                                            >
+                                                <Text style={styles.clearFiltersText}>✕ مسح</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+
+                                    <ScrollView style={styles.derivativesList} showsVerticalScrollIndicator={false}>
+                                        {activeDerivatives.map(deriv => {
+                                            const isSelected = selectedDerivatives.has(deriv);
+                                            const count = searchResults.groupedVerses[deriv]?.length || 0;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={deriv}
+                                                    style={[styles.derivativeFilter, isSelected && styles.derivativeFilterActive]}
+                                                    onPress={() => toggleDerivative(deriv)}
+                                                >
+                                                    <Text style={[styles.derivativeFilterText, isSelected && styles.derivativeFilterTextActive]}>
+                                                        {deriv}
+                                                    </Text>
+                                                    <Text style={[styles.derivativeCount, isSelected && styles.derivativeCountActive]}>
+                                                        {count}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+                                </>
                             )}
-                            <ScrollView style={styles.derivativesList} showsVerticalScrollIndicator={false}>
-                                {activeDerivatives.map(deriv => {
-                                    const isSelected = selectedDerivatives.has(deriv);
-                                    const count = searchResults.groupedVerses[deriv]?.length || 0;
-                                    return (
-                                        <TouchableOpacity
-                                            key={deriv}
-                                            style={[styles.derivativeFilter, isSelected && styles.derivativeFilterActive]}
-                                            onPress={() => toggleDerivative(deriv)}
-                                        >
-                                            <Text style={[styles.derivativeFilterText, isSelected && styles.derivativeFilterTextActive]}>
-                                                {deriv}
-                                            </Text>
-                                            <Text style={[styles.derivativeCount, isSelected && styles.derivativeCountActive]}>
-                                                {count}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </ScrollView>
                         </View>
                     </View>
                 )}
@@ -817,6 +895,15 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    mainContentMobile: {
+        flexDirection: 'column',
+    },
+    sidebarMobile: {
+        width: '100%',
+        borderRightWidth: 0,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
     examplesRow: {
         backgroundColor: theme.colors.surface,
         paddingVertical: 10,
@@ -834,9 +921,9 @@ const styles = StyleSheet.create({
     examplesScroll: {
         flexDirection: 'row',
         gap: 8,
-        justifyContent: 'flex-end',
         alignItems: 'center',
-        flexGrow: 1, // Ensure it takes available width to push content to end
+        flexGrow: 1,
+        transform: [{ scaleX: -1 }], // RTL Scroll Hack
     },
     exampleChip: {
         backgroundColor: theme.colors.background,
@@ -845,6 +932,7 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         borderWidth: 1,
         borderColor: theme.colors.lineColor,
+        transform: [{ scaleX: -1 }], // Unflip text
     },
     exampleChipText: {
         fontSize: 14,
@@ -871,12 +959,79 @@ const styles = StyleSheet.create({
     filterSection: {
         marginBottom: 20,
     },
+    filterSectionMobile: {
+        marginBottom: 12,
+    },
     filterLabel: {
         fontSize: 14,
         fontWeight: '600',
         color: theme.colors.text,
         marginBottom: 8,
         textAlign: 'right',
+    },
+    filterLabelMobile: {
+        marginBottom: 0,
+        marginLeft: 10,
+    },
+    // Dropdown Styles
+    dropdownContainer: {
+        width: '100%',
+        marginBottom: 8,
+    },
+    dropdownContainerMobile: {
+        width: 120,
+    },
+    mobileFilterRow: {
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    dropdownHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        backgroundColor: theme.colors.background,
+        padding: 8,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.lineColor,
+    },
+    dropdownHeaderText: {
+        fontSize: 13,
+        color: theme.colors.text,
+    },
+    dropdownArrow: {
+        fontSize: 12,
+        color: theme.colors.textSecondary,
+    },
+    dropdownList: {
+        position: 'absolute',
+        top: '100%',
+        left: 0,
+        right: 0,
+        backgroundColor: theme.colors.background,
+        marginTop: 4,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.lineColor,
+        zIndex: 1000,
+        elevation: 5,
+    },
+    dropdownOption: {
+        padding: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.lineColor,
+    },
+    dropdownOptionActive: {
+        backgroundColor: theme.colors.primary,
+    },
+    dropdownOptionText: {
+        fontSize: 13,
+        color: theme.colors.text,
+        textAlign: 'right',
+    },
+    dropdownOptionTextActive: {
+        color: '#fff',
     },
     filterOption: {
         paddingVertical: 8,
@@ -896,8 +1051,17 @@ const styles = StyleSheet.create({
     filterOptionTextActive: {
         color: '#fff',
     },
-    clearFilters: {
+    filterHeaderRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
         marginBottom: 8,
+    },
+    filterHeaderRowMobile: {
+        flexDirection: 'row-reverse',
+    },
+    clearFilters: {
+        // marginBottom: 8, // Moved to header row
     },
     clearFiltersText: {
         fontSize: 12,
@@ -906,6 +1070,23 @@ const styles = StyleSheet.create({
     },
     derivativesList: {
         maxHeight: 300,
+    },
+    derivativesListInlineMobile: {
+        flexGrow: 1,
+        maxHeight: 40,
+        marginRight: 10,
+        transform: [{ scaleX: -1 }], // RTL Scroll Hack
+    },
+    derivativesListMobile: {
+        maxHeight: 50,
+        flexGrow: 0,
+    },
+    derivativesListContentMobile: {
+        flexDirection: 'row',
+        gap: 8,
+        alignItems: 'center',
+        paddingHorizontal: 4,
+        flexGrow: 1,
     },
     derivativeFilter: {
         flexDirection: 'row',
@@ -916,6 +1097,12 @@ const styles = StyleSheet.create({
         borderRadius: 6,
         marginBottom: 4,
         backgroundColor: theme.colors.background,
+    },
+    derivativeFilterMobile: {
+        marginBottom: 0,
+        marginRight: 8,
+        minWidth: 80,
+        transform: [{ scaleX: -1 }], // Unflip text
     },
     derivativeFilterActive: {
         backgroundColor: theme.colors.primary,
