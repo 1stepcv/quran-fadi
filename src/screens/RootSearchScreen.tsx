@@ -14,6 +14,7 @@ import {
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
 import { theme } from '../styles/theme';
+import { primaryNamesOfAllah } from '../data/namesOfAllah';
 
 type RootStackParamList = {
     Home: undefined;
@@ -225,6 +226,7 @@ export const RootSearchScreen: React.FC<RootSearchScreenProps> = ({ navigation, 
                 >
                     {activeDerivatives.map((item) => {
                         const isSelected = selectedDerivatives.has(item);
+                        const isPrimary = primaryNamesOfAllah.includes(item);
                         const verseCount = groupedVerses[item]?.length || 0;
 
                         return (
@@ -232,22 +234,26 @@ export const RootSearchScreen: React.FC<RootSearchScreenProps> = ({ navigation, 
                                 key={item}
                                 style={[
                                     styles.derivativeChip,
+                                    isPrimary && styles.derivativeChipGold,
                                     isSelected && styles.derivativeChipSelected
                                 ]}
                                 onPress={() => handleDerivativePress(item)}
                             >
                                 <Text style={[
                                     styles.derivativeText,
+                                    isPrimary && styles.derivativeTextGold,
                                     isSelected && styles.derivativeTextSelected
                                 ]}>
                                     {item}
                                 </Text>
                                 <View style={[
                                     styles.derivativeCount,
+                                    isPrimary && styles.derivativeCountGold,
                                     isSelected && styles.derivativeCountSelected
                                 ]}>
                                     <Text style={[
                                         styles.derivativeCountText,
+                                        isPrimary && styles.derivativeCountTextGold,
                                         isSelected && styles.derivativeCountTextSelected
                                     ]}>
                                         {verseCount}
@@ -402,6 +408,11 @@ const styles = StyleSheet.create({
         backgroundColor: theme.colors.primary,
         borderColor: theme.colors.primary,
     },
+    derivativeChipGold: {
+        backgroundColor: '#FFF8E1',
+        borderColor: '#D4AF37',
+        borderWidth: 2,
+    },
     derivativeText: {
         fontSize: 15,
         color: theme.colors.text,
@@ -410,6 +421,10 @@ const styles = StyleSheet.create({
     },
     derivativeTextSelected: {
         color: theme.colors.textOnPrimary,
+    },
+    derivativeTextGold: {
+        color: '#8B6914',
+        fontWeight: 'bold',
     },
     derivativeCount: {
         backgroundColor: theme.colors.lineColor,
@@ -421,6 +436,9 @@ const styles = StyleSheet.create({
     derivativeCountSelected: {
         backgroundColor: 'rgba(255, 255, 255, 0.3)',
     },
+    derivativeCountGold: {
+        backgroundColor: '#D4AF37',
+    },
     derivativeCountText: {
         fontSize: 11,
         color: theme.colors.textSecondary,
@@ -428,6 +446,9 @@ const styles = StyleSheet.create({
     },
     derivativeCountTextSelected: {
         color: theme.colors.textOnPrimary,
+    },
+    derivativeCountTextGold: {
+        color: '#FFFFFF',
     },
     clearFilter: {
         paddingVertical: 4,
