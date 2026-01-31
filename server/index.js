@@ -4,13 +4,209 @@ const cors = require('cors');
 require('dotenv').config();
 
 const Ayah = require('./models/Ayah');
+/* REMOVED SDK Import to bypass SDK issues */
+// const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Initialize Gemini Models to try in order
+const GEMINI_MODELS = [
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-2.0-flash-lite-preview-02-05", // Adding more modern models
+    "gemini-1.5-pro",
+    "gemini-1.0-pro"
+];
+
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// Log API Check
+if (process.env.GEMINI_API_KEY) {
+    console.log("Gemini API Key loaded: " + process.env.GEMINI_API_KEY.substring(0, 5) + "...");
+} else {
+    console.error("CRITICAL: GEMINI_API_KEY is NOT set in environment variables.");
+}
+
+// Gemini Analysis Route
+app.post('/api/gemini/analyze', async (req, res) => {
+    const { text, surahNumber, ayahNumber } = req.body;
+    console.log(`\n--- Gemini Analysis Request for ${surahNumber}:${ayahNumber} ---`);
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: "Server Error: GEMINI_API_KEY not configured" });
+    }
+
+    const promptText = `
+أنت خبير في هندسة بيانات القرآن، وعلم الوجود (Ontology)، والسنن الكونية.
+
+المهمة: تقديم تحليل متعدد الأبعاد للآية القرآنية التالية (سورة ${surahNumber}, آية ${ayahNumber}): "${text}"
+
+المخرجات: أعد كائن JSON صحيح فقط باللغة العربية، يحتوي على الأبعاد التالية:
+
+{
+  "linguistic": {
+    "discourse_pattern": "نمط الخطاب (نداء / أمر / نهي / استفهام / إخبار)",
+    "morphological_weight": "الوزن الصرفي للكلمات المركزية",
+    "numerical_metrics": { "char_count": 0, "word_count": 0 }
+  },
+  "thematic": {
+    "internal_timeline": "الزمن الذاتي (ماضي / حاضر / مستقبل)",
+    "target_audience": "المخاطب (المؤمنون / الكافرون / الناس / عام)",
+    "argument_type": "نوع الحجة (عقلية / وجدانية / تاريخية)"
+  },
+  "spatial_emotional": {
+    "locations": ["أماكن"],
+    "emotional_state": "الحالة الشعورية (طمأنينة / خوف / رجاء / صبر / حزن / فرح...)"
+  },
+  "relational": {
+    "verse_connection": "العلاقة بالآية السابقة",
+    "keywords": ["كلمات مفتاحية"],
+    "roots": ["جذر", "جذر"]
+  },
+  "energetic": {
+    "frequency_type": "التواتر الطاقي (بناء / حماية / تطهير)",
+    "impact_level": "شدة الأثر (عالي / متوسط / منخفض)"
+  },
+  "social": {
+    "interaction_type": "نوع التفاعل الاجتماع",
+    "dimension": "البعد (أفقية / عمودية / داخلية)"
+  },
+  "project_management": {
+    "phase": "مرحلة المشروع (نية / تنفيذ / تقييم / استدامة)",
+    "resources": ["الموارد"],
+    "success_law": "القانون الرباني للنجاح"
+  },
+  "root_mapping": {
+    "binary_opposition": true,
+    "functional_derivation": "التمييز بين الثبات والحركة"
+  },
+  "universal_laws": {
+    "law_type": "نوع القانون (السببية / التداول / الوفرة)",
+    "formula": "صيغة العلاقة: إذا حدث X يقع Y"
+  },
+  "semantic_ontology": {
+    "abstract_concepts": ["مفاهيم كلية"],
+    "natural_entities": ["كيانات طبيعية"],
+    "artifacts": ["أدوات ومصنوعات"]
+  },
+  "dialogue_logic": {
+    "argument_category": "فئة الحجة",
+    "parties": "أطراف الحوار",
+    "tone": "نبرة الخطاب"
+  },
+  "implementation_filters": {
+    "admin_rule": "قاعدة إدارية",
+    "crisis_management": "خطوات عملية لتجاوز الأزمة"
+  },
+  "data_metrics": {
+    "linguistic_rarity": "كلمات غريبة/نادرة اذكرها",
+    "stats": { "word_count": 0, "char_count": 0 }
+  },
+  "classification": {
+    "verse_type": "محكمة أو متشابهة",
+    "revelation_type": "مكية أو مدنية",
+    "nature": "طبيعة الآية: طاقية، تشريعية، أخلاقية، إلخ",
+    "categories": ["التصنيفات الموضوعية"],
+    "entities": ["الكيانات والأسماء المذكورة"],
+    "context": "سياق الآية وخلفيتها التاريخية أو الموضوعية",
+    "roots": ["الجذور المستخرجة"]
+  },
+  "wordRoots": [
+    {"word": "كلمة من الآية", "root": "ج ذ ر", "wordIndex": 0}
+  ]
+}
+
+مهم جداً:
+- جميع النصوص يجب أن تكون بالعربية الفصحى
+- الجذور تكتب بفراغات بين الأحرف الثلاثة
+- لا تضف أي نص خارج كائن JSON
+- لا تستخدم markdown code blocks
+    `;
+
+    let lastError = null;
+    let successModel = null;
+
+    // Try models in sequence
+    for (const model of GEMINI_MODELS) {
+        try {
+            console.log(`Attempting with model: ${model}...`);
+
+            const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: promptText }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            maxOutputTokens: 4096
+                        }
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                const status = response.status;
+                const errorText = await response.text();
+                console.warn(`Model ${model} failed (${status}): ${errorText.substring(0, 100)}...`);
+                // If 404 or 429, try next model
+                lastError = new Error(`${status} ${response.statusText}`);
+                continue;
+            }
+
+            const data = await response.json();
+            let textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (!textResponse) {
+                throw new Error("No text returned in response");
+            }
+
+            console.log(`SUCCESS: Received response from ${model}`);
+            successModel = model;
+
+            // Robust JSON extraction: Find first '{' and last '}'
+            const jsonStart = textResponse.indexOf('{');
+            const jsonEnd = textResponse.lastIndexOf('}');
+
+            if (jsonStart === -1 || jsonEnd === -1) {
+                console.error(`Invalid format from ${model}: No JSON object found.`);
+                lastError = new Error("No JSON object in response");
+                continue;
+            }
+
+            const jsonString = textResponse.substring(jsonStart, jsonEnd + 1);
+
+            try {
+                const jsonResponse = JSON.parse(jsonString);
+                console.log(`PARSED: Successfully parsed JSON from ${model}`);
+                // Ensure wordRoots is returned if model forgot it
+                if (!jsonResponse.wordRoots) jsonResponse.wordRoots = [];
+                return res.json(jsonResponse);
+            } catch (err) {
+                console.error(`PARSE FAILURE from ${model}:`, err.message);
+                console.error("RAW RESPONSE START:", textResponse.substring(0, 500), "...END");
+                lastError = new Error("JSON parsing failed");
+                continue;
+            }
+        } catch (err) {
+            console.error(`ERROR with model ${model}:`, err.message);
+            lastError = err;
+            continue;
+        }
+    }
+
+    // If we get here, all models failed
+    console.error("All Gemini models failed.");
+    res.status(500).json({
+        error: "All AI models failed to respond",
+        details: lastError ? lastError.message : "Unknown error"
+    });
+});
 
 // In-memory fallback data when MongoDB is not available
 let useInMemoryMode = false;
@@ -30,8 +226,12 @@ mongoose.set('bufferCommands', false);
 // Try MongoDB connection - if it fails, use in-memory mode
 const connectDB = async () => {
     try {
-        await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/quran-annotation', {
-            serverSelectionTimeoutMS: 3000  // Fail fast after 3 seconds
+        const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/quran-annotation';
+        // Log masked URI for debugging
+        console.log('Attempting to connect to:', uri.includes('@') ? uri.replace(/:([^:@]+)@/, ':****@') : uri);
+
+        await mongoose.connect(uri, {
+            serverSelectionTimeoutMS: 30000  // Wait up to 30 seconds
         });
         console.log('MongoDB Connected');
     } catch (err) {
@@ -133,13 +333,7 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
         // Ensure we mark it as annotated
         updateData.isAnnotated = true;
 
-        // In-memory mode fallback
-        if (useInMemoryMode) {
-            const index = inMemoryAyahs.findIndex(a => a._id === id);
-            if (index === -1) return res.status(404).json({ message: 'Ayah not found' });
-            inMemoryAyahs[index] = { ...inMemoryAyahs[index], ...updateData };
-            return res.json(inMemoryAyahs[index]);
-        }
+        console.log(`💾 Saving annotation for ID: ${id}...`);
 
         const ayah = await Ayah.findByIdAndUpdate(
             id,
@@ -147,9 +341,15 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
             { new: true, upsert: false }
         );
 
-        if (!ayah) return res.status(404).json({ message: 'Ayah not found' });
+        if (!ayah) {
+            console.error(`❌ Ayah with ID ${id} not found during save.`);
+            return res.status(404).json({ message: 'Ayah not found' });
+        }
+
+        console.log(`✅ Ayah ${ayah.surahNumber}:${ayah.ayahNumber} marked as isAnnotated: ${ayah.isAnnotated}`);
         res.json(ayah);
     } catch (err) {
+        console.error(`💥 Error saving annotation:`, err.message);
         res.status(500).json({ error: err.message });
     }
 });
@@ -217,8 +417,10 @@ app.post('/api/seed', async (req, res) => {
         const ops = verses.map(v => ({
             updateOne: {
                 filter: { surahNumber: v.surahNumber, ayahNumber: v.ayahNumber },
-                update: { $setOnInsert: { text: v.text, isAnnotated: false } }, // Only insert if not exists
-                upsert: true
+                update: {
+                    $set: { text: v.text },
+                    $setOnInsert: { isAnnotated: false }
+                },
             }
         }));
 

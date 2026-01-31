@@ -1,0 +1,140 @@
+{
+  "totalVerses": 6,
+  "annotatedCount": 1,
+  "data": [
+    {
+      "_id": "697e658ba23ee482da9091bd",
+      "ayahNumber": 1,
+      "surahNumber": 1,
+      "__v": 0,
+      "annotations": {
+        "type": "Muhkam",
+        "location": "Makki",
+        "nature": "Material",
+        "categories": [
+          "يب"
+        ],
+        "topics": [],
+        "entities": []
+      },
+      "isAnnotated": true,
+      "text": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+      "wordRoots": [
+        {
+          "word": "بِسْمِ",
+          "root": "سمو",
+          "wordIndex": 0,
+          "_id": "697e67c146d18007378f213e"
+        },
+        {
+          "word": "ٱللَّهِ",
+          "root": "اله",
+          "wordIndex": 1,
+          "_id": "697e67c146d18007378f213f"
+        },
+        {
+          "word": "ٱلرَّحْمَـٰنِ",
+          "root": "رحم",
+          "wordIndex": 2,
+          "_id": "697e67c146d18007378f2140"
+        },
+        {
+          "word": "ٱلرَّحِيمِ",
+          "root": "رحم",
+          "wordIndex": 3,
+          "_id": "697e67c146d18007378f2141"
+        }
+      ]
+    },
+    {
+      "_id": "697e658ba23ee482da9091be",
+      "ayahNumber": 2,
+      "surahNumber": 1,
+      "__v": 0,
+      "annotations": {
+        "categories": [],
+        "context": "",
+        "entities": [],
+        "location": null,
+        "nature": null,
+        "topics": [],
+        "type": null
+      },
+      "isAnnotated": false,
+      "text": "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ",
+      "wordRoots": []
+    },
+    {
+      "_id": "697e65b2a23ee482da9091c9",
+      "ayahNumber": 3,
+      "surahNumber": 1,
+      "__v": 0,
+      "annotations": {
+        "categories": [],
+        "context": "",
+        "entities": [],
+        "location": null,
+        "nature": null,
+        "topics": [],
+        "type": null
+      },
+      "isAnnotated": false,
+      "text": "ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+      "wordRoots": []
+    },
+    {
+      "_id": "697e65b2a23ee482da9091ca",
+      "ayahNumber": 4,
+      "surahNumber": 1,
+      "__v": 0,
+      "annotations": {
+        "categories": [],
+        "context": "",
+        "entities": [],
+        "location": null,
+        "nature": null,
+        "topics": [],
+        "type": null
+      },
+      "isAnnotated": false,
+      "text": "مَـٰلِكِ يَوْمِ ٱلدِّينِ",
+      "wordRoots": []
+    },
+    {
+      "_id": "697e65b2a23ee482da9091cb",
+      "ayahNumber": 5,
+      "surahNumber": 1,
+      "__v": 0,
+      "annotations": {
+        "categories": [],
+        "context": "",
+        "entities": [],
+        "location": null,
+        "nature": null,
+        "topics": [],
+        "type": null
+      },
+      "isAnnotated": false,
+      "text": "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
+      "wordRoots": []
+    },
+    {
+      "_id": "697e62f0a23ee482da909121",
+      "ayahNumber": 1,
+      "surahNumber": 999,
+      "__v": 0,
+      "annotations": {
+        "categories": [],
+        "context": "",
+        "entities": [],
+        "location": null,
+        "nature": null,
+        "topics": [],
+        "type": null
+      },
+      "isAnnotated": false,
+      "text": "TEST_DB_CONNECTION_VERIFICATION",
+      "wordRoots": []
+    }
+  ]
+}
