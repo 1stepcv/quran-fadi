@@ -11,8 +11,6 @@ const AnnotationDashboard: React.FC = () => {
     const [currentAyah, setCurrentAyah] = useState<Ayah | null>(null);
     const [loading, setLoading] = useState(true);
     const [analyzing, setAnalyzing] = useState(false);
-    const [autoSave, setAutoSave] = useState(true);
-    const [autoAi, setAutoAi] = useState(false);
     const [statusMessage, setStatusMessage] = useState('');
     const [activeTab, setActiveTab] = useState(0);
     const aiTimeoutRef = React.useRef<any>(null);
@@ -156,10 +154,7 @@ const AnnotationDashboard: React.FC = () => {
             setFilters(initialFilters);
             console.log(`📖 [DASHBOARD] Loaded Ayah ${ayah.surahNumber}:${ayah.ayahNumber} 🟢`);
 
-            if (autoAi) {
-                console.log(`🤖 [AUTO-AI] Logic triggering for ${ayah.surahNumber}:${ayah.ayahNumber}...`);
-                aiTimeoutRef.current = setTimeout(() => handleAiAnalyze(), 1200);
-            }
+
 
         } catch (err: any) {
             console.error('Load error:', err);
@@ -191,18 +186,7 @@ const AnnotationDashboard: React.FC = () => {
             setFilters(mergedResult);
             setWordRoots(mergedResult.wordRoots);
 
-            if (autoSave) {
-                await saveAnnotation(currentAyah._id, {
-                    filters: mergedResult,
-                    wordRoots: mergedResult.wordRoots
-                });
-
-                setCurrentAyah(prev => prev ? { ...prev, isAnnotated: true } : null);
-                setStatusMessage('تم الحجز والتحليل بنجاح! ✅ جاري الانتقال...');
-                setTimeout(() => loadNextAyah(), 1500);
-            } else {
-                setStatusMessage('تم التحليل! مراجعة البيانات مطلوبة 🔍');
-            }
+            setStatusMessage('تم التحليل! مراجعة البيانات مطلوبة 🔍');
         } catch (err: any) {
             setStatusMessage('❌ فشل تحليل Gemini: ' + err.message);
         } finally {
@@ -277,27 +261,7 @@ const AnnotationDashboard: React.FC = () => {
 
                     {/* Dashboard Controls */}
                     <div className="flex flex-col items-center gap-4 py-6 bg-slate-50 rounded-2xl border border-blue-50">
-                        <div className="flex flex-wrap justify-center gap-6">
-                            <div className="flex items-center gap-4 bg-white px-6 py-3 rounded-full shadow-sm border border-gray-200">
-                                <label className="font-bold text-gray-700">💾 حفظ تلقائي:</label>
-                                <button
-                                    onClick={() => setAutoSave(!autoSave)}
-                                    className={`relative inline-flex h-7 w-14 items-center rounded-full transition-all ${autoSave ? 'bg-green-500' : 'bg-gray-300'}`}
-                                >
-                                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${autoSave ? 'translate-x-8' : 'translate-x-1'}`} />
-                                </button>
-                            </div>
 
-                            <div className="flex items-center gap-4 bg-white px-6 py-3 rounded-full shadow-sm border border-gray-200">
-                                <label className="font-bold text-gray-700">🤖 تحليل آلي (Auto AI):</label>
-                                <button
-                                    onClick={() => setAutoAi(!autoAi)}
-                                    className={`relative inline-flex h-7 w-14 items-center rounded-full transition-all ${autoAi ? 'bg-blue-500' : 'bg-gray-300'}`}
-                                >
-                                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${autoAi ? 'translate-x-8' : 'translate-x-1'}`} />
-                                </button>
-                            </div>
-                        </div>
 
                         <div className="flex flex-wrap justify-center gap-4">
                             <button

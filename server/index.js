@@ -116,13 +116,16 @@ app.post('/api/gemini/analyze', async (req, res) => {
     "roots": ["الجذور المستخرجة"]
   },
   "wordRoots": [
-    {"word": "كلمة من الآية", "root": "ج ذ ر", "wordIndex": 0}
+    {"word": "كل", "root": "ك ل ل", "wordIndex": 0},
+    {"word": "كلمات", "root": "ك ل م", "wordIndex": 1},
+    {"word": "الآية", "root": "أ ي ي", "wordIndex": 2}
   ]
 }
 
 مهم جداً:
+- يجب استخراج الجذر لـ **جميع** كلمات الآية دون استثناء في مصفوفة wordRoots
 - جميع النصوص يجب أن تكون بالعربية الفصحى
-- الجذور تكتب بفراغات بين الأحرف الثلاثة
+- الجذور تكتب بفراغات بين الأحرف الثلاثة (مثال: ق و ل)
 - لا تضف أي نص خارج كائن JSON
 - لا تستخدم markdown code blocks
     `;
@@ -184,8 +187,55 @@ app.post('/api/gemini/analyze', async (req, res) => {
             try {
                 const jsonResponse = JSON.parse(jsonString);
                 console.log(`PARSED: Successfully parsed JSON from ${model}`);
-                // Ensure wordRoots is returned if model forgot it
+
+                // --- Sanitization Step ---
+                // Ensure wordRoots is returned
                 if (!jsonResponse.wordRoots) jsonResponse.wordRoots = [];
+
+                // Fix common AI formatting errors where it returns array instead of string
+                const ensureString = (val) => {
+                    if (Array.isArray(val)) return val.join(', ');
+                    if (val === null || val === undefined) return '';
+                    return String(val);
+                };
+
+                const ensureArray = (val) => {
+                    if (Array.isArray(val)) return val;
+                    if (val === null || val === undefined) return [];
+                    return [String(val)];
+                };
+
+                if (jsonResponse.filters) {
+                    const f = jsonResponse.filters;
+                    if (f.data_metrics && f.data_metrics.linguistic_rarity) {
+                        f.data_metrics.linguistic_rarity = ensureString(f.data_metrics.linguistic_rarity);
+                    }
+                    if (f.classification) {
+                        if (f.classification.categories) f.classification.categories = ensureArray(f.classification.categories);
+                        if (f.classification.entities) f.classification.entities = ensureArray(f.classification.entities);
+                        if (f.classification.roots) f.classification.roots = ensureArray(f.classification.roots);
+                    }
+                    if (f.spatial_emotional && f.spatial_emotional.locations) {
+                        f.spatial_emotional.locations = ensureArray(f.spatial_emotional.locations);
+                    }
+                    if (f.relational) {
+                        if (f.relational.keywords) f.relational.keywords = ensureArray(f.relational.keywords);
+                        if (f.relational.roots) f.relational.roots = ensureArray(f.relational.roots);
+                    }
+                    if (f.semantic_ontology) {
+                        if (f.semantic_ontology.abstract_concepts) f.semantic_ontology.abstract_concepts = ensureArray(f.semantic_ontology.abstract_concepts);
+                        if (f.semantic_ontology.natural_entities) f.semantic_ontology.natural_entities = ensureArray(f.semantic_ontology.natural_entities);
+                        if (f.semantic_ontology.artifacts) f.semantic_ontology.artifacts = ensureArray(f.semantic_ontology.artifacts);
+                    }
+                    if (f.project_management && f.project_management.resources) {
+                        f.project_management.resources = ensureArray(f.project_management.resources);
+                    }
+                }
+                // Also check if high-level fields were returned directly (some models flatten the response)
+                if (jsonResponse.data_metrics && jsonResponse.data_metrics.linguistic_rarity) {
+                    jsonResponse.data_metrics.linguistic_rarity = ensureString(jsonResponse.data_metrics.linguistic_rarity);
+                }
+
                 return res.json(jsonResponse);
             } catch (err) {
                 console.error(`PARSE FAILURE from ${model}:`, err.message);
@@ -334,6 +384,18 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
         updateData.isAnnotated = true;
 
         console.log(`💾 Saving annotation for ID: ${id}...`);
+
+        // In-memory mode fallback
+        if (useInMemoryMode) {
+            const index = inMemoryAyahs.findIndex(a => a._id === id);
+            if (index === -1) {
+                console.error(`❌ Ayah with ID ${id} not found in memory during save.`);
+                return res.status(404).json({ message: 'Ayah not found' });
+            }
+            inMemoryAyahs[index] = { ...inMemoryAyahs[index], ...updateData };
+            console.log(`✅ Ayah ${inMemoryAyahs[index].surahNumber}:${inMemoryAyahs[index].ayahNumber} saved in memory.`);
+            return res.json(inMemoryAyahs[index]);
+        }
 
         const ayah = await Ayah.findByIdAndUpdate(
             id,
