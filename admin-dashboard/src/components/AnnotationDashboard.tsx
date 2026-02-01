@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { fetchNextAyah, saveAnnotation, analyzeWithGemini, type Ayah } from '../api';
+import { fetchNextAyah, fetchPrevAyah, saveAnnotation, analyzeWithGemini, type Ayah } from '../api';
 
 interface WordRoot {
     word: string;
@@ -130,29 +130,7 @@ const AnnotationDashboard: React.FC = () => {
                 return;
             }
 
-            setCurrentAyah(ayah);
-            setWordRoots(ayah.wordRoots || []);
-
-            const f = (ayah.filters || {}) as any;
-            const initialFilters = {
-                linguistic: f.linguistic || { discourse_pattern: '', morphological_weight: '', numerical_metrics: { char_count: 0, word_count: 0 } },
-                thematic: f.thematic || { internal_timeline: '', target_audience: '', argument_type: '' },
-                spatial_emotional: f.spatial_emotional || { locations: [], emotional_state: '' },
-                relational: f.relational || { verse_connection: '', keywords: [], roots: [] },
-                energetic: f.energetic || { frequency_type: '', impact_level: '' },
-                social: f.social || { interaction_type: '', dimension: '' },
-                project_management: f.project_management || { phase: '', resources: [], success_law: '' },
-                root_mapping: f.root_mapping || { binary_opposition: false, functional_derivation: '' },
-                universal_laws: f.universal_laws || { law_type: '', formula: '' },
-                semantic_ontology: f.semantic_ontology || { abstract_concepts: [], natural_entities: [], artifacts: [] },
-                dialogue_logic: f.dialogue_logic || { argument_category: '', parties: '', tone: '' },
-                implementation_filters: f.implementation_filters || { admin_rule: '', crisis_management: '' },
-                data_metrics: f.data_metrics || { linguistic_rarity: '', stats: { word_count: 0, char_count: 0 } },
-                classification: f.classification || { verse_type: '', revelation_type: '', nature: '', categories: [], entities: [], context: '', roots: [] }
-            };
-
-            setFilters(initialFilters);
-            console.log(`📖 [DASHBOARD] Loaded Ayah ${ayah.surahNumber}:${ayah.ayahNumber} 🟢`);
+            setupAyah(ayah);
 
 
 
@@ -165,7 +143,7 @@ const AnnotationDashboard: React.FC = () => {
     };
 
     const handleAiAnalyze = async () => {
-        if (!currentAyah || analyzing || currentAyah.isAnnotated) return;
+        if (!currentAyah || analyzing) return;
 
         console.log(`🧠 [AI ANALYZE] Starting analysis for Ayah ${currentAyah.surahNumber}:${currentAyah.ayahNumber}... 🔍`);
         setAnalyzing(true);
@@ -192,6 +170,46 @@ const AnnotationDashboard: React.FC = () => {
         } finally {
             setAnalyzing(false);
         }
+    };
+
+    const handlePrevAyah = async () => {
+        if (!currentAyah) return;
+        setLoading(true);
+        setStatusMessage('⏮️ جاري العودة للآية السابقة...');
+        try {
+            const ayah = await fetchPrevAyah(currentAyah._id);
+            setupAyah(ayah);
+        } catch (err: any) {
+            setStatusMessage('❌ لا توجد آية سابقة: ' + (err.response?.data?.message || err.message));
+            setLoading(false);
+        }
+    };
+
+    const setupAyah = (ayah: Ayah) => {
+        setCurrentAyah(ayah);
+        setWordRoots(ayah.wordRoots || []);
+
+        const f = (ayah.filters || {}) as any;
+        const initialFilters = {
+            linguistic: f.linguistic || { discourse_pattern: '', morphological_weight: '', numerical_metrics: { char_count: 0, word_count: 0 } },
+            thematic: f.thematic || { internal_timeline: '', target_audience: '', argument_type: '' },
+            spatial_emotional: f.spatial_emotional || { locations: [], emotional_state: '' },
+            relational: f.relational || { verse_connection: '', keywords: [], roots: [] },
+            energetic: f.energetic || { frequency_type: '', impact_level: '' },
+            social: f.social || { interaction_type: '', dimension: '' },
+            project_management: f.project_management || { phase: '', resources: [], success_law: '' },
+            root_mapping: f.root_mapping || { binary_opposition: false, functional_derivation: '' },
+            universal_laws: f.universal_laws || { law_type: '', formula: '' },
+            semantic_ontology: f.semantic_ontology || { abstract_concepts: [], natural_entities: [], artifacts: [] },
+            dialogue_logic: f.dialogue_logic || { argument_category: '', parties: '', tone: '' },
+            implementation_filters: f.implementation_filters || { admin_rule: '', crisis_management: '' },
+            data_metrics: f.data_metrics || { linguistic_rarity: '', stats: { word_count: 0, char_count: 0 } },
+            classification: f.classification || { verse_type: '', revelation_type: '', nature: '', categories: [], entities: [], context: '', roots: [] }
+        };
+
+        setFilters(initialFilters);
+        setLoading(false);
+        console.log(`📖 [DASHBOARD] Loaded Ayah ${ayah.surahNumber}:${ayah.ayahNumber} 🟢`);
     };
 
     const handleSave = async () => {
@@ -270,6 +288,13 @@ const AnnotationDashboard: React.FC = () => {
                                 className={`bg-blue-600 text-white px-8 py-4 rounded-xl font-black transition-all hover:bg-blue-700 disabled:opacity-50`}
                             >
                                 {analyzing ? '⏳ جاري التحليل...' : '🤖 تحليل بواسطة Gemini'}
+                            </button>
+
+                            <button
+                                onClick={handlePrevAyah}
+                                className="bg-slate-600 text-white px-8 py-4 rounded-xl font-black transition-all hover:bg-slate-700"
+                            >
+                                ⏮️ رجوع للآية السابقة
                             </button>
 
                             <button

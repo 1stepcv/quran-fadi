@@ -339,7 +339,46 @@ app.get('/api/ayah/next', async (req, res) => {
     }
 });
 
-// 2. Get Specific Ayah by ID (surah and ayah number) or _id
+// 2. Get Previous Ayah
+app.get('/api/ayah/:id/prev', async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        // Find current ayah first
+        let currentAyah;
+        if (useInMemoryMode) {
+            currentAyah = inMemoryAyahs.find(a => a._id === id);
+        } else {
+            currentAyah = await Ayah.findById(id);
+        }
+
+        if (!currentAyah) return res.status(404).json({ message: 'Current Ayah not found' });
+
+        if (useInMemoryMode) {
+            // Memory mode: find by surah/ayah compare
+            // Sort them if not sorted
+            const sorted = [...inMemoryAyahs].sort((a, b) => (a.surahNumber * 1000 + a.ayahNumber) - (b.surahNumber * 1000 + b.ayahNumber));
+            const index = sorted.findIndex(a => a._id === id);
+            if (index <= 0) return res.status(404).json({ message: 'No previous ayah found' });
+            return res.json(sorted[index - 1]);
+        }
+
+        // MongoDB: Find the closest annotated ayah before this one
+        const prevAyah = await Ayah.findOne({
+            $or: [
+                { surahNumber: currentAyah.surahNumber, ayahNumber: { $lt: currentAyah.ayahNumber } },
+                { surahNumber: { $lt: currentAyah.surahNumber } }
+            ]
+        }).sort({ surahNumber: -1, ayahNumber: -1 });
+
+        if (!prevAyah) return res.status(404).json({ message: 'No previous ayah found' });
+        res.json(prevAyah);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 3. Get Specific Ayah by ID (surah and ayah number) or _id
 app.get('/api/ayah/:id', async (req, res) => {
     try {
         const { id } = req.params;

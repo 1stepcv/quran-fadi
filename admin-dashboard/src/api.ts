@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://localhost:5000/api', // Point to our backend
+    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
 });
 
 export interface Ayah {
@@ -90,6 +90,11 @@ export interface Ayah {
 
 export const fetchNextAyah = async () => {
     const response = await api.get<Ayah>('/ayah/next');
+    return response.data;
+};
+
+export const fetchPrevAyah = async (currentId: string) => {
+    const response = await api.get<Ayah>(`/ayah/${currentId}/prev`);
     return response.data;
 };
 

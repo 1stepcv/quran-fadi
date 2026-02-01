@@ -1,0 +1,13 @@
+[build]
+  command = "npx expo export && cd admin-dashboard && npm install --include=dev && npm run build && cd .. && mkdir -p dist/admin-dashboard && cp -r admin-dashboard/dist/* dist/admin-dashboard/"
+  publish = "dist"
+
+[[redirects]]
+  from = "/admin-dashboard/*"
+  to = "/admin-dashboard/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
