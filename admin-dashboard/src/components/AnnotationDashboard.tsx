@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { fetchNextAyah, fetchPrevAyah, saveAnnotation, analyzeWithGemini, type Ayah } from '../api';
 
 interface WordRoot {
@@ -14,6 +14,14 @@ const AnnotationDashboard: React.FC = () => {
     const [statusMessage, setStatusMessage] = useState('');
     const [activeTab, setActiveTab] = useState(0);
     const aiTimeoutRef = React.useRef<any>(null);
+
+    // Auto-mode state
+    const [autoMode, setAutoMode] = useState(false);
+    const [processedCount, setProcessedCount] = useState(0);
+    const [retryCount, setRetryCount] = useState(0);
+    const MAX_RETRIES = 5;
+    const currentAyahRef = useRef<string | null>(null); // Track current ayah ID to prevent race conditions
+    const autoModeRef = useRef(false); // Ref to access latest autoMode in async callbacks
 
     // Form State - Mirrors backend filters structure (14 categories)
     const [filters, setFilters] = useState({
@@ -95,6 +103,115 @@ const AnnotationDashboard: React.FC = () => {
         };
     }, []);
 
+    // Keep autoModeRef in sync with autoMode state
+    useEffect(() => {
+        autoModeRef.current = autoMode;
+    }, [autoMode]);
+
+    // Auto-trigger analysis when verse loads and autoMode is enabled
+    useEffect(() => {
+        if (autoMode && currentAyah && !analyzing && !loading) {
+            console.log(`🚀 [AUTO-MODE] Auto-triggering analysis for ${currentAyah.surahNumber}:${currentAyah.ayahNumber}`);
+            setRetryCount(0);
+            runAutoAnalysis();
+        }
+    }, [currentAyah?._id, autoMode]);
+
+    const runAutoAnalysis = async () => {
+        if (!currentAyah || analyzing) return;
+
+        const ayahId = currentAyah._id;
+        currentAyahRef.current = ayahId;
+
+        console.log(`🧠 [AUTO-ANALYZE] Starting auto-analysis for Ayah ${currentAyah.surahNumber}:${currentAyah.ayahNumber}...`);
+        setAnalyzing(true);
+        setStatusMessage('🤖 [تلقائي] جاري التحليل بواسطة Gemini...');
+
+        try {
+            const result = await analyzeWithGemini(
+                currentAyah.text,
+                currentAyah.surahNumber,
+                currentAyah.ayahNumber
+            );
+
+            // Check if we're still on the same ayah
+            if (currentAyahRef.current !== ayahId) {
+                console.warn('⚠️ [AUTO-MODE] Ayah changed during analysis, aborting save');
+                return;
+            }
+
+            const mergedResult = {
+                ...filters,
+                ...result,
+                wordRoots: result.wordRoots || []
+            };
+
+            setFilters(mergedResult);
+            setWordRoots(mergedResult.wordRoots);
+            setAnalyzing(false);
+            setRetryCount(0);
+
+            // Auto-save if still in auto mode
+            if (autoModeRef.current) {
+                setStatusMessage('✅ تم التحليل! جاري الحفظ التلقائي...');
+                await autoSaveAndNext(ayahId, mergedResult, mergedResult.wordRoots);
+            } else {
+                setStatusMessage('تم التحليل! مراجعة البيانات مطلوبة 🔍');
+            }
+        } catch (err: any) {
+            console.error('❌ [AUTO-MODE] Analysis failed:', err.message);
+            setAnalyzing(false);
+
+            // Retry logic
+            if (autoModeRef.current && currentAyahRef.current === ayahId) {
+                const currentRetry = retryCount + 1;
+                setRetryCount(currentRetry);
+
+                if (currentRetry < MAX_RETRIES) {
+                    const delay = Math.min(2000 * Math.pow(2, currentRetry), 30000); // Exponential backoff, max 30s
+                    setStatusMessage(`❌ فشل التحليل (${currentRetry}/${MAX_RETRIES}). إعادة المحاولة في ${delay / 1000} ثانية...`);
+                    console.log(`🔄 [AUTO-MODE] Retrying in ${delay}ms (attempt ${currentRetry}/${MAX_RETRIES})`);
+
+                    await new Promise(r => setTimeout(r, delay));
+
+                    // Check if still in auto mode and same ayah
+                    if (autoModeRef.current && currentAyahRef.current === ayahId) {
+                        runAutoAnalysis();
+                    }
+                } else {
+                    setStatusMessage(`❌ فشل التحليل بعد ${MAX_RETRIES} محاولات. توقف تلقائي.`);
+                    setAutoMode(false);
+                }
+            } else {
+                setStatusMessage('❌ فشل تحليل Gemini: ' + err.message);
+            }
+        }
+    };
+
+    const autoSaveAndNext = async (ayahId: string, filtersToSave: any, rootsToSave: any[]) => {
+        try {
+            setStatusMessage('💾 [تلقائي] جاري الحفظ...');
+            await saveAnnotation(ayahId, {
+                filters: filtersToSave,
+                wordRoots: rootsToSave
+            });
+
+            setProcessedCount(prev => prev + 1);
+            console.log(`✅ [AUTO-MODE] Saved ayah ${ayahId}. Total processed: ${processedCount + 1}`);
+            setStatusMessage(`✅ تم الحفظ! (${processedCount + 1} آية) جاري تحميل الآية التالية...`);
+
+            // Load next verse immediately
+            await new Promise(r => setTimeout(r, 500)); // Small delay to prevent rate limiting
+            if (autoModeRef.current) {
+                loadNextAyah();
+            }
+        } catch (err: any) {
+            console.error('❌ [AUTO-MODE] Save failed:', err.message);
+            setStatusMessage('❌ خطأ في الحفظ: ' + err.message);
+            setAutoMode(false); // Stop auto mode on save error
+        }
+    };
+
     const loadNextAyah = async () => {
         if (loading && currentAyah === null && statusMessage === '') {
             // Initial load - don't return early
@@ -165,8 +282,10 @@ const AnnotationDashboard: React.FC = () => {
             setWordRoots(mergedResult.wordRoots);
 
             setStatusMessage('تم التحليل! مراجعة البيانات مطلوبة 🔍');
+            return true; // Success
         } catch (err: any) {
             setStatusMessage('❌ فشل تحليل Gemini: ' + err.message);
+            return false; // Failure
         } finally {
             setAnalyzing(false);
         }
@@ -303,7 +422,34 @@ const AnnotationDashboard: React.FC = () => {
                             >
                                 💾 حفظ الآية والمتابعة
                             </button>
+
+                            {/* Auto Mode Toggle */}
+                            <button
+                                onClick={() => {
+                                    setAutoMode(!autoMode);
+                                    if (!autoMode) {
+                                        setProcessedCount(0);
+                                        setRetryCount(0);
+                                    }
+                                }}
+                                className={`px-8 py-4 rounded-xl font-black transition-all ${autoMode
+                                        ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                                        : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                    }`}
+                            >
+                                {autoMode ? '⏹️ إيقاف التلقائي' : '▶️ بدء التلقائي'}
+                            </button>
                         </div>
+
+                        {/* Auto Mode Status */}
+                        {autoMode && (
+                            <div className="mt-4 p-4 bg-purple-100 border-2 border-purple-400 rounded-xl text-center">
+                                <p className="text-purple-800 font-bold text-lg">
+                                    🤖 الوضع التلقائي نشط | تم معالجة: {processedCount} آية
+                                    {retryCount > 0 && ` | محاولة: ${retryCount}/${MAX_RETRIES}`}
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </div>
 

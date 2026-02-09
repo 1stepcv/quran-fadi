@@ -10,14 +10,76 @@ const Ayah = require('./models/Ayah');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Initialize Gemini Models to try in order
+// Initialize Gemini Models to try in order (only currently available models)
 const GEMINI_MODELS = [
     "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-2.0-flash-lite-preview-02-05", // Adding more modern models
-    "gemini-1.5-pro",
-    "gemini-1.0-pro"
+    "gemini-2.0-flash-exp",
 ];
+
+// Helper function to repair malformed JSON
+function repairJSON(jsonString) {
+    let repaired = jsonString;
+
+    // Remove any trailing commas before ] or }
+    repaired = repaired.replace(/,\s*([\]\}])/g, '$1');
+
+    // Try to fix unterminated strings by finding unbalanced quotes
+    // Count quotes and if odd, add a closing quote before the last }
+    const quoteCount = (repaired.match(/"/g) || []).length;
+    if (quoteCount % 2 !== 0) {
+        // Find the last } and add a quote before it if needed
+        repaired = repaired.replace(/([^"\s])\s*\}\s*$/, '$1"}');
+    }
+
+    // Fix common Arabic text issues - ensure arrays are properly closed
+    // Look for patterns like ["item1", "item2 (missing close bracket)
+    const lines = repaired.split('\n');
+    const fixedLines = [];
+    let inArray = false;
+    let arrayDepth = 0;
+
+    for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+        // Track array depth
+        for (const char of line) {
+            if (char === '[') arrayDepth++;
+            if (char === ']') arrayDepth--;
+        }
+        fixedLines.push(line);
+    }
+    repaired = fixedLines.join('\n');
+
+    // Ensure proper closing brackets at the end
+    // Count brackets
+    let openBraces = (repaired.match(/\{/g) || []).length;
+    let closeBraces = (repaired.match(/\}/g) || []).length;
+    let openBrackets = (repaired.match(/\[/g) || []).length;
+    let closeBrackets = (repaired.match(/\]/g) || []).length;
+
+    // Add missing closing brackets
+    while (openBrackets > closeBrackets) {
+        repaired = repaired.trimEnd();
+        if (repaired.endsWith(',')) {
+            repaired = repaired.slice(0, -1);
+        }
+        repaired += ']';
+        closeBrackets++;
+    }
+
+    while (openBraces > closeBraces) {
+        repaired = repaired.trimEnd();
+        if (repaired.endsWith(',')) {
+            repaired = repaired.slice(0, -1);
+        }
+        repaired += '}';
+        closeBraces++;
+    }
+
+    return repaired;
+}
+
+// Sleep helper for rate limiting
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Middleware
 app.use(cors());
@@ -133,122 +195,147 @@ app.post('/api/gemini/analyze', async (req, res) => {
     let lastError = null;
     let successModel = null;
 
-    // Try models in sequence
+    // Try models in sequence with retry for rate limiting
     for (const model of GEMINI_MODELS) {
-        try {
-            console.log(`Attempting with model: ${model}...`);
+        let retryAttempts = 0;
+        const maxRetries = 3;
 
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ parts: [{ text: promptText }] }],
-                        generationConfig: {
-                            responseMimeType: "application/json",
-                            maxOutputTokens: 4096
-                        }
-                    })
-                }
-            );
-
-            if (!response.ok) {
-                const status = response.status;
-                const errorText = await response.text();
-                console.warn(`Model ${model} failed (${status}): ${errorText.substring(0, 100)}...`);
-                // If 404 or 429, try next model
-                lastError = new Error(`${status} ${response.statusText}`);
-                continue;
-            }
-
-            const data = await response.json();
-            let textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-            if (!textResponse) {
-                throw new Error("No text returned in response");
-            }
-
-            console.log(`SUCCESS: Received response from ${model}`);
-            successModel = model;
-
-            // Robust JSON extraction: Find first '{' and last '}'
-            const jsonStart = textResponse.indexOf('{');
-            const jsonEnd = textResponse.lastIndexOf('}');
-
-            if (jsonStart === -1 || jsonEnd === -1) {
-                console.error(`Invalid format from ${model}: No JSON object found.`);
-                lastError = new Error("No JSON object in response");
-                continue;
-            }
-
-            const jsonString = textResponse.substring(jsonStart, jsonEnd + 1);
-
+        while (retryAttempts <= maxRetries) {
             try {
-                const jsonResponse = JSON.parse(jsonString);
-                console.log(`PARSED: Successfully parsed JSON from ${model}`);
+                console.log(`Attempting with model: ${model}${retryAttempts > 0 ? ` (retry ${retryAttempts})` : ''}...`);
 
-                // --- Sanitization Step ---
-                // Ensure wordRoots is returned
-                if (!jsonResponse.wordRoots) jsonResponse.wordRoots = [];
+                const response = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: promptText }] }],
+                            generationConfig: {
+                                responseMimeType: "application/json",
+                                maxOutputTokens: 8192 // Increased for long verses
+                            }
+                        })
+                    }
+                );
 
-                // Fix common AI formatting errors where it returns array instead of string
-                const ensureString = (val) => {
-                    if (Array.isArray(val)) return val.join(', ');
-                    if (val === null || val === undefined) return '';
-                    return String(val);
-                };
+                if (!response.ok) {
+                    const status = response.status;
+                    const errorText = await response.text();
+                    console.warn(`Model ${model} failed (${status}): ${errorText.substring(0, 100)}...`);
 
-                const ensureArray = (val) => {
-                    if (Array.isArray(val)) return val;
-                    if (val === null || val === undefined) return [];
-                    return [String(val)];
-                };
+                    // Handle rate limiting with exponential backoff
+                    if (status === 429 && retryAttempts < maxRetries) {
+                        const delay = Math.pow(2, retryAttempts + 1) * 1000; // 2s, 4s, 8s
+                        console.log(`Rate limited. Waiting ${delay / 1000}s before retry...`);
+                        await sleep(delay);
+                        retryAttempts++;
+                        continue;
+                    }
 
-                if (jsonResponse.filters) {
-                    const f = jsonResponse.filters;
-                    if (f.data_metrics && f.data_metrics.linguistic_rarity) {
-                        f.data_metrics.linguistic_rarity = ensureString(f.data_metrics.linguistic_rarity);
-                    }
-                    if (f.classification) {
-                        if (f.classification.categories) f.classification.categories = ensureArray(f.classification.categories);
-                        if (f.classification.entities) f.classification.entities = ensureArray(f.classification.entities);
-                        if (f.classification.roots) f.classification.roots = ensureArray(f.classification.roots);
-                    }
-                    if (f.spatial_emotional && f.spatial_emotional.locations) {
-                        f.spatial_emotional.locations = ensureArray(f.spatial_emotional.locations);
-                    }
-                    if (f.relational) {
-                        if (f.relational.keywords) f.relational.keywords = ensureArray(f.relational.keywords);
-                        if (f.relational.roots) f.relational.roots = ensureArray(f.relational.roots);
-                    }
-                    if (f.semantic_ontology) {
-                        if (f.semantic_ontology.abstract_concepts) f.semantic_ontology.abstract_concepts = ensureArray(f.semantic_ontology.abstract_concepts);
-                        if (f.semantic_ontology.natural_entities) f.semantic_ontology.natural_entities = ensureArray(f.semantic_ontology.natural_entities);
-                        if (f.semantic_ontology.artifacts) f.semantic_ontology.artifacts = ensureArray(f.semantic_ontology.artifacts);
-                    }
-                    if (f.project_management && f.project_management.resources) {
-                        f.project_management.resources = ensureArray(f.project_management.resources);
-                    }
-                }
-                // Also check if high-level fields were returned directly (some models flatten the response)
-                if (jsonResponse.data_metrics && jsonResponse.data_metrics.linguistic_rarity) {
-                    jsonResponse.data_metrics.linguistic_rarity = ensureString(jsonResponse.data_metrics.linguistic_rarity);
+                    // For other errors, try next model
+                    lastError = new Error(`${status} ${response.statusText}`);
+                    break; // Break retry loop, try next model
                 }
 
-                return res.json(jsonResponse);
+                const data = await response.json();
+                let textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (!textResponse) {
+                    throw new Error("No text returned in response");
+                }
+
+                console.log(`SUCCESS: Received response from ${model}`);
+                successModel = model;
+
+                // Robust JSON extraction: Find first '{' and last '}'
+                const jsonStart = textResponse.indexOf('{');
+                const jsonEnd = textResponse.lastIndexOf('}');
+
+                if (jsonStart === -1 || jsonEnd === -1) {
+                    console.error(`Invalid format from ${model}: No JSON object found.`);
+                    lastError = new Error("No JSON object in response");
+                    continue;
+                }
+
+                let jsonString = textResponse.substring(jsonStart, jsonEnd + 1);
+
+                try {
+                    // First try direct parse
+                    let jsonResponse;
+                    try {
+                        jsonResponse = JSON.parse(jsonString);
+                    } catch (parseErr) {
+                        // Try to repair the JSON
+                        console.log(`Initial parse failed, attempting repair...`);
+                        jsonString = repairJSON(jsonString);
+                        jsonResponse = JSON.parse(jsonString);
+                        console.log(`JSON repaired successfully!`);
+                    }
+                    console.log(`PARSED: Successfully parsed JSON from ${model}`);
+
+                    // --- Sanitization Step ---
+                    // Ensure wordRoots is returned
+                    if (!jsonResponse.wordRoots) jsonResponse.wordRoots = [];
+
+                    // Fix common AI formatting errors where it returns array instead of string
+                    const ensureString = (val) => {
+                        if (Array.isArray(val)) return val.join(', ');
+                        if (val === null || val === undefined) return '';
+                        return String(val);
+                    };
+
+                    const ensureArray = (val) => {
+                        if (Array.isArray(val)) return val;
+                        if (val === null || val === undefined) return [];
+                        return [String(val)];
+                    };
+
+                    if (jsonResponse.filters) {
+                        const f = jsonResponse.filters;
+                        if (f.data_metrics && f.data_metrics.linguistic_rarity) {
+                            f.data_metrics.linguistic_rarity = ensureString(f.data_metrics.linguistic_rarity);
+                        }
+                        if (f.classification) {
+                            if (f.classification.categories) f.classification.categories = ensureArray(f.classification.categories);
+                            if (f.classification.entities) f.classification.entities = ensureArray(f.classification.entities);
+                            if (f.classification.roots) f.classification.roots = ensureArray(f.classification.roots);
+                        }
+                        if (f.spatial_emotional && f.spatial_emotional.locations) {
+                            f.spatial_emotional.locations = ensureArray(f.spatial_emotional.locations);
+                        }
+                        if (f.relational) {
+                            if (f.relational.keywords) f.relational.keywords = ensureArray(f.relational.keywords);
+                            if (f.relational.roots) f.relational.roots = ensureArray(f.relational.roots);
+                        }
+                        if (f.semantic_ontology) {
+                            if (f.semantic_ontology.abstract_concepts) f.semantic_ontology.abstract_concepts = ensureArray(f.semantic_ontology.abstract_concepts);
+                            if (f.semantic_ontology.natural_entities) f.semantic_ontology.natural_entities = ensureArray(f.semantic_ontology.natural_entities);
+                            if (f.semantic_ontology.artifacts) f.semantic_ontology.artifacts = ensureArray(f.semantic_ontology.artifacts);
+                        }
+                        if (f.project_management && f.project_management.resources) {
+                            f.project_management.resources = ensureArray(f.project_management.resources);
+                        }
+                    }
+                    // Also check if high-level fields were returned directly (some models flatten the response)
+                    if (jsonResponse.data_metrics && jsonResponse.data_metrics.linguistic_rarity) {
+                        jsonResponse.data_metrics.linguistic_rarity = ensureString(jsonResponse.data_metrics.linguistic_rarity);
+                    }
+
+                    return res.json(jsonResponse);
+                } catch (err) {
+                    console.error(`PARSE FAILURE from ${model}:`, err.message);
+                    console.error("RAW RESPONSE START:", textResponse.substring(0, 500), "...END");
+                    lastError = new Error("JSON parsing failed");
+                    break; // Try next model
+                }
             } catch (err) {
-                console.error(`PARSE FAILURE from ${model}:`, err.message);
-                console.error("RAW RESPONSE START:", textResponse.substring(0, 500), "...END");
-                lastError = new Error("JSON parsing failed");
-                continue;
+                console.error(`ERROR with model ${model}:`, err.message);
+                lastError = err;
+                break; // Try next model
             }
-        } catch (err) {
-            console.error(`ERROR with model ${model}:`, err.message);
-            lastError = err;
-            continue;
-        }
-    }
+        } // end while retryAttempts
+    } // end for models
 
     // If we get here, all models failed
     console.error("All Gemini models failed.");
