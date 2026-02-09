@@ -91,6 +91,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     const [popupRoot, setPopupRoot] = useState('');
     const [popupVerses, setPopupVerses] = useState<PopupVerse[]>([]);
     const [popupLoading, setPopupLoading] = useState(false);
+    // Search history stack for popup navigation
+    const [popupHistory, setPopupHistory] = useState<Array<{ word: string; root: string; verses: PopupVerse[] }>>([]);
 
     const performSearch = useCallback(async (query: string) => {
         if (!query.trim()) return;
@@ -193,6 +195,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         const cleanWord = word.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '').trim();
         if (cleanWord.length < 2) return;
 
+        // If popup is already open, save current state to history before searching new word
+        if (popupVisible && popupWord && popupVerses.length > 0) {
+            setPopupHistory(prev => [...prev, { word: popupWord, root: popupRoot, verses: popupVerses }]);
+        }
+
         setPopupWord(word);
         setPopupVisible(true);
         setPopupLoading(true);
@@ -226,7 +233,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         } finally {
             setPopupLoading(false);
         }
-    }, []);
+    }, [popupVisible, popupWord, popupRoot, popupVerses]);
 
     // Add prev/next verse in main results
     const addVerseToResult = useCallback((verseKey: string, derivative: string, direction: 'prev' | 'next') => {
@@ -300,7 +307,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         setPopupWord('');
         setPopupRoot('');
         setPopupVerses([]);
+        setPopupHistory([]); // Clear history when closing
     }, []);
+
+    // Go back to previous search in popup history
+    const goBackInPopupHistory = useCallback(() => {
+        if (popupHistory.length === 0) return;
+        const prevState = popupHistory[popupHistory.length - 1];
+        setPopupWord(prevState.word);
+        setPopupRoot(prevState.root);
+        setPopupVerses(prevState.verses);
+        setPopupHistory(prev => prev.slice(0, -1));
+    }, [popupHistory]);
 
     // Filter and group results by derivative
     const groupedFilteredVerses = useMemo(() => {
@@ -424,7 +442,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                                 <Text key={idx}>
                                     {v.isMain
                                         ? renderClickableText(v.text, highlightList, handleWordClick)
-                                        : <Text style={styles.adjacentVerseInline}>{v.text}</Text>
+                                        : renderClickableText(v.text, [], handleWordClick)
                                     }
                                     <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
                                         {' '}﴿{v.verseKey.split(':')[1]}﴾{' '}
@@ -495,7 +513,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                                 <Text key={idx}>
                                     {v.isMain
                                         ? renderClickableText(v.text, [popupWord], handleWordClick)
-                                        : <Text style={styles.adjacentVerseInline}>{v.text}</Text>
+                                        : renderClickableText(v.text, [], handleWordClick)
                                     }
                                     <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
                                         {' '}﴿{v.verseKey.split(':')[1]}﴾{' '}
@@ -805,9 +823,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                     <TouchableWithoutFeedback>
                         <View style={styles.modalContainer}>
                             <View style={styles.modalHeader}>
-                                <TouchableOpacity onPress={closePopup} style={styles.closeButton}>
-                                    <Text style={styles.closeButtonText}>✕</Text>
-                                </TouchableOpacity>
+                                <View style={styles.headerButtons}>
+                                    <TouchableOpacity onPress={closePopup} style={styles.closeButton}>
+                                        <Text style={styles.closeButtonText}>✕</Text>
+                                    </TouchableOpacity>
+                                    {popupHistory.length > 0 && (
+                                        <TouchableOpacity onPress={goBackInPopupHistory} style={styles.backButton}>
+                                            <Text style={styles.backButtonText}>→</Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
                                 <View style={styles.modalHeaderContent}>
                                     <Text style={styles.modalTitle}>{popupWord}</Text>
                                     {popupRoot && <Text style={styles.modalSubtitle}>جذر: {popupRoot}</Text>}
@@ -1369,6 +1394,24 @@ const styles = StyleSheet.create({
     closeButtonText: {
         color: '#fff',
         fontSize: 18,
+        fontWeight: 'bold',
+    },
+    headerButtons: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    backButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: 'rgba(255,255,255,0.3)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    backButtonText: {
+        color: '#fff',
+        fontSize: 20,
         fontWeight: 'bold',
     },
     modalHeaderContent: {
