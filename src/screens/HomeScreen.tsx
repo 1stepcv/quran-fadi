@@ -32,6 +32,7 @@ type RootStackParamList = {
     };
     SurahList: undefined;
     QuranReader: { surahNumber: number; surahName: string };
+    AdvancedFilter: undefined;
 };
 
 type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
@@ -559,6 +560,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                         >
                             <Text style={styles.navButtonText}>✨ الأسماء</Text>
                         </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[
+                                styles.navButton,
+                                styles.advancedButton,
+                                isMobile && styles.navButtonMobile
+                            ]}
+                            onPress={() => navigation.navigate('AdvancedFilter')}
+                        >
+                            <Text style={styles.navButtonText}>🔬 متقدم</Text>
+                        </TouchableOpacity>
                     </View>
                 </View>
             </View>
@@ -868,6 +879,9 @@ const styles = StyleSheet.create({
     },
     namesButton: {
         backgroundColor: theme.colors.secondary,
+    },
+    advancedButton: {
+        backgroundColor: '#7c3aed', // Purple for advanced
     },
     navButtonText: {
         color: '#fff',

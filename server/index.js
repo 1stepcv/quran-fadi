@@ -625,3 +625,214 @@ app.post('/api/seed', async (req, res) => {
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });
+
+// 6. Advanced Search - Search by filter criteria
+app.post('/api/ayah/advanced-search', async (req, res) => {
+    try {
+        const filters = req.body.filters || {};
+        const page = parseInt(req.body.page) || 1;
+        const limit = parseInt(req.body.limit) || 50;
+        const skip = (page - 1) * limit;
+
+        // Build MongoDB query from filters
+        const query = { isAnnotated: true }; // Only search annotated verses
+
+        // Linguistic filters
+        if (filters.discourse_pattern) {
+            query['filters.linguistic.discourse_pattern'] = { $regex: filters.discourse_pattern, $options: 'i' };
+        }
+
+        // Thematic filters
+        if (filters.internal_timeline) {
+            query['filters.thematic.internal_timeline'] = { $regex: filters.internal_timeline, $options: 'i' };
+        }
+        if (filters.target_audience) {
+            query['filters.thematic.target_audience'] = { $regex: filters.target_audience, $options: 'i' };
+        }
+        if (filters.argument_type) {
+            query['filters.thematic.argument_type'] = { $regex: filters.argument_type, $options: 'i' };
+        }
+
+        // Spatial & Emotional filters
+        if (filters.emotional_state) {
+            query['filters.spatial_emotional.emotional_state'] = { $regex: filters.emotional_state, $options: 'i' };
+        }
+        if (filters.location) {
+            query['filters.spatial_emotional.locations'] = { $regex: filters.location, $options: 'i' };
+        }
+
+        // Energetic filters
+        if (filters.frequency_type) {
+            query['filters.energetic.frequency_type'] = { $regex: filters.frequency_type, $options: 'i' };
+        }
+        if (filters.impact_level) {
+            query['filters.energetic.impact_level'] = { $regex: filters.impact_level, $options: 'i' };
+        }
+
+        // Social filters
+        if (filters.interaction_type) {
+            query['filters.social.interaction_type'] = { $regex: filters.interaction_type, $options: 'i' };
+        }
+        if (filters.dimension) {
+            query['filters.social.dimension'] = { $regex: filters.dimension, $options: 'i' };
+        }
+
+        // Classification filters
+        if (filters.verse_type) {
+            query['filters.classification.verse_type'] = { $regex: filters.verse_type, $options: 'i' };
+        }
+        if (filters.revelation_type) {
+            query['filters.classification.revelation_type'] = { $regex: filters.revelation_type, $options: 'i' };
+        }
+        if (filters.nature) {
+            query['filters.classification.nature'] = { $regex: filters.nature, $options: 'i' };
+        }
+        if (filters.category) {
+            query['filters.classification.categories'] = { $regex: filters.category, $options: 'i' };
+        }
+
+        // Dialogue logic filters
+        if (filters.tone) {
+            query['filters.dialogue_logic.tone'] = { $regex: filters.tone, $options: 'i' };
+        }
+        if (filters.parties) {
+            query['filters.dialogue_logic.parties'] = { $regex: filters.parties, $options: 'i' };
+        }
+
+        // Universal laws filters
+        if (filters.law_type) {
+            query['filters.universal_laws.law_type'] = { $regex: filters.law_type, $options: 'i' };
+        }
+
+        // Project management filters
+        if (filters.phase) {
+            query['filters.project_management.phase'] = { $regex: filters.phase, $options: 'i' };
+        }
+
+        // Keyword/root search
+        if (filters.keyword) {
+            query['filters.relational.keywords'] = { $regex: filters.keyword, $options: 'i' };
+        }
+        if (filters.root) {
+            query['$or'] = [
+                { 'filters.relational.roots': { $regex: filters.root, $options: 'i' } },
+                { 'wordRoots.root': { $regex: filters.root, $options: 'i' } }
+            ];
+        }
+
+        console.log('Advanced search query:', JSON.stringify(query, null, 2));
+
+        // Execute query
+        const [verses, total] = await Promise.all([
+            Ayah.find(query)
+                .select('surahNumber ayahNumber text filters wordRoots')
+                .sort({ surahNumber: 1, ayahNumber: 1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Ayah.countDocuments(query)
+        ]);
+
+        res.json({
+            verses,
+            total,
+            page,
+            totalPages: Math.ceil(total / limit),
+            hasMore: skip + verses.length < total
+        });
+    } catch (err) {
+        console.error('Advanced search error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 7. Get Filter Options - Returns all unique values for each filter field
+app.get('/api/ayah/filter-options', async (req, res) => {
+    try {
+        // Aggregate unique values from all filter fields
+        const aggregation = await Ayah.aggregate([
+            { $match: { isAnnotated: true } },
+            {
+                $group: {
+                    _id: null,
+                    // Linguistic
+                    discourse_patterns: { $addToSet: '$filters.linguistic.discourse_pattern' },
+                    // Thematic
+                    internal_timelines: { $addToSet: '$filters.thematic.internal_timeline' },
+                    target_audiences: { $addToSet: '$filters.thematic.target_audience' },
+                    argument_types: { $addToSet: '$filters.thematic.argument_type' },
+                    // Spatial & Emotional
+                    emotional_states: { $addToSet: '$filters.spatial_emotional.emotional_state' },
+                    // Energetic
+                    frequency_types: { $addToSet: '$filters.energetic.frequency_type' },
+                    impact_levels: { $addToSet: '$filters.energetic.impact_level' },
+                    // Social
+                    interaction_types: { $addToSet: '$filters.social.interaction_type' },
+                    dimensions: { $addToSet: '$filters.social.dimension' },
+                    // Classification
+                    verse_types: { $addToSet: '$filters.classification.verse_type' },
+                    revelation_types: { $addToSet: '$filters.classification.revelation_type' },
+                    natures: { $addToSet: '$filters.classification.nature' },
+                    // Dialogue logic
+                    tones: { $addToSet: '$filters.dialogue_logic.tone' },
+                    parties: { $addToSet: '$filters.dialogue_logic.parties' },
+                    // Universal laws
+                    law_types: { $addToSet: '$filters.universal_laws.law_type' },
+                    // Project management
+                    phases: { $addToSet: '$filters.project_management.phase' }
+                }
+            }
+        ]);
+
+        // Clean up the results (remove null/empty values)
+        const cleanArray = (arr) => arr ? arr.filter(v => v && v.trim && v.trim() !== '') : [];
+
+        const options = aggregation.length > 0 ? {
+            linguistic: {
+                discourse_pattern: cleanArray(aggregation[0].discourse_patterns)
+            },
+            thematic: {
+                internal_timeline: cleanArray(aggregation[0].internal_timelines),
+                target_audience: cleanArray(aggregation[0].target_audiences),
+                argument_type: cleanArray(aggregation[0].argument_types)
+            },
+            spatial_emotional: {
+                emotional_state: cleanArray(aggregation[0].emotional_states)
+            },
+            energetic: {
+                frequency_type: cleanArray(aggregation[0].frequency_types),
+                impact_level: cleanArray(aggregation[0].impact_levels)
+            },
+            social: {
+                interaction_type: cleanArray(aggregation[0].interaction_types),
+                dimension: cleanArray(aggregation[0].dimensions)
+            },
+            classification: {
+                verse_type: cleanArray(aggregation[0].verse_types),
+                revelation_type: cleanArray(aggregation[0].revelation_types),
+                nature: cleanArray(aggregation[0].natures)
+            },
+            dialogue_logic: {
+                tone: cleanArray(aggregation[0].tones),
+                parties: cleanArray(aggregation[0].parties)
+            },
+            universal_laws: {
+                law_type: cleanArray(aggregation[0].law_types)
+            },
+            project_management: {
+                phase: cleanArray(aggregation[0].phases)
+            }
+        } : {};
+
+        // Get count of annotated verses
+        const annotatedCount = await Ayah.countDocuments({ isAnnotated: true });
+
+        res.json({
+            options,
+            annotatedCount
+        });
+    } catch (err) {
+        console.error('Filter options error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
