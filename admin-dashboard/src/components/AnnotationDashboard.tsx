@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { fetchNextAyah, fetchPrevAyah, saveAnnotation, analyzeWithGemini, type Ayah } from '../api';
 
 interface WordRoot {
@@ -433,8 +433,8 @@ const AnnotationDashboard: React.FC = () => {
                                     }
                                 }}
                                 className={`px-8 py-4 rounded-xl font-black transition-all ${autoMode
-                                        ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
-                                        : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                    ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                                    : 'bg-purple-600 hover:bg-purple-700 text-white'
                                     }`}
                             >
                                 {autoMode ? '⏹️ إيقاف التلقائي' : '▶️ بدء التلقائي'}

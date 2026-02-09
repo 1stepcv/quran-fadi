@@ -16,7 +16,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { theme } from '../styles/theme';
 
 // API Base URL - adjust based on environment
-const API_BASE_URL = 'https://quran-annotation-server.onrender.com'; // Or localhost for dev
+// API Base URL - use 127.0.0.1 (localhost) for development
+const API_BASE_URL = 'http://127.0.0.1:5000'; // local server
+// const API_BASE_URL = 'https://quran-annotation-server.onrender.com'; // production server
 
 type RootStackParamList = {
     Home: undefined;
