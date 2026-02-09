@@ -13,6 +13,7 @@ import {
     Dimensions,
     Modal,
     useWindowDimensions,
+    TouchableWithoutFeedback,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { findRoot, getRootData } from '../services/rootService';
@@ -205,14 +206,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 const rootData = getRootData(root);
                 if (rootData && rootData.allVerseRefs) {
                     foundVerses = rootData.allVerseRefs
-                        .slice(0, 30)
                         .map(ref => getVerse(ref))
                         .filter((v): v is VerseWithInfo => v !== null);
                 }
             }
 
             if (foundVerses.length === 0) {
-                foundVerses = searchVerses(cleanWord).slice(0, 30);
+                foundVerses = searchVerses(cleanWord);
             }
 
             setPopupVerses(foundVerses.map(v => ({
@@ -786,36 +786,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 transparent={true}
                 onRequestClose={closePopup}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalContainer}>
-                        <View style={styles.modalHeader}>
-                            <TouchableOpacity onPress={closePopup} style={styles.closeButton}>
-                                <Text style={styles.closeButtonText}>✕</Text>
-                            </TouchableOpacity>
-                            <View style={styles.modalHeaderContent}>
-                                <Text style={styles.modalTitle}>{popupWord}</Text>
-                                {popupRoot && <Text style={styles.modalSubtitle}>جذر: {popupRoot}</Text>}
+                <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={closePopup}
+                >
+                    <TouchableWithoutFeedback>
+                        <View style={styles.modalContainer}>
+                            <View style={styles.modalHeader}>
+                                <TouchableOpacity onPress={closePopup} style={styles.closeButton}>
+                                    <Text style={styles.closeButtonText}>✕</Text>
+                                </TouchableOpacity>
+                                <View style={styles.modalHeaderContent}>
+                                    <Text style={styles.modalTitle}>{popupWord}</Text>
+                                    {popupRoot && <Text style={styles.modalSubtitle}>جذر: {popupRoot}</Text>}
+                                </View>
+                                <View style={styles.resultCount}>
+                                    <Text style={styles.resultCountText}>{popupVerses.length} آية</Text>
+                                </View>
                             </View>
-                            <View style={styles.resultCount}>
-                                <Text style={styles.resultCountText}>{popupVerses.length} آية</Text>
+
+                            {popupLoading ? (
+                                <View style={styles.loadingContainer}>
+                                    <Text style={styles.loadingText}>جاري البحث...</Text>
+                                </View>
+                            ) : (
+                                <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
+                                    {popupVerses.map((item, index) => renderPopupVerse(item, index))}
+                                </ScrollView>
+                            )}
+
+                            <View style={styles.modalFooter}>
+                                <Text style={styles.modalFooterText}>◀ ▶ أضف آيات | اضغط على كلمة للبحث عنها</Text>
                             </View>
                         </View>
-
-                        {popupLoading ? (
-                            <View style={styles.loadingContainer}>
-                                <Text style={styles.loadingText}>جاري البحث...</Text>
-                            </View>
-                        ) : (
-                            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
-                                {popupVerses.map((item, index) => renderPopupVerse(item, index))}
-                            </ScrollView>
-                        )}
-
-                        <View style={styles.modalFooter}>
-                            <Text style={styles.modalFooterText}>◀ ▶ أضف آيات | اضغط على كلمة للبحث عنها</Text>
-                        </View>
-                    </View>
-                </View>
+                    </TouchableWithoutFeedback>
+                </TouchableOpacity>
             </Modal>
         </SafeAreaView>
     );
