@@ -12,8 +12,12 @@ const PORT = process.env.PORT || 5000;
 
 // Initialize Gemini Models to try in order (only currently available models)
 const GEMINI_MODELS = [
+    "gemini-2.0-flash-lite",
     "gemini-2.0-flash",
-    "gemini-2.0-flash-exp",
+    "gemini-flash-lite-latest",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-flash-latest"
 ];
 
 // Helper function to repair malformed JSON
@@ -208,7 +212,7 @@ app.post('/api/gemini/analyze', async (req, res) => {
     // Try models in sequence with retry for rate limiting
     for (const model of GEMINI_MODELS) {
         let retryAttempts = 0;
-        const maxRetries = 3;
+        const maxRetries = 5;
 
         while (retryAttempts <= maxRetries) {
             try {
