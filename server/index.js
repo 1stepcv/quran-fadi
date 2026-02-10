@@ -330,6 +330,56 @@ app.post('/api/gemini/analyze', async (req, res) => {
                         if (f.project_management && f.project_management.resources) {
                             f.project_management.resources = ensureArray(f.project_management.resources);
                         }
+
+
+                        // Robust Sanitization for ALL Single-String Fields
+                        console.log('DEBUG: Before sanitization parties:', f.dialogue_logic?.parties);
+
+                        const stringFields = [
+                            // Dialogue Logic
+                            ['dialogue_logic', 'parties'],
+                            ['dialogue_logic', 'argument_category'],
+                            ['dialogue_logic', 'tone'],
+                            // Classification
+                            ['classification', 'verse_type'],
+                            ['classification', 'revelation_type'],
+                            ['classification', 'nature'],
+                            ['classification', 'context'],
+                            // Linguistic
+                            ['linguistic', 'discourse_pattern'],
+                            ['linguistic', 'morphological_weight'],
+                            // Thematic
+                            ['thematic', 'internal_timeline'],
+                            ['thematic', 'target_audience'],
+                            ['thematic', 'argument_type'],
+                            // Spatial & Emotional
+                            ['spatial_emotional', 'emotional_state'],
+                            // Energetic
+                            ['energetic', 'frequency_type'],
+                            ['energetic', 'impact_level'],
+                            // Social
+                            ['social', 'interaction_type'],
+                            ['social', 'dimension'],
+                            // Universal Laws
+                            ['universal_laws', 'law_type'],
+                            ['universal_laws', 'formula'],
+                            // Project Management
+                            ['project_management', 'phase'],
+                            ['project_management', 'success_law'],
+                            // Relational
+                            ['relational', 'verse_connection'],
+                            // Implementation
+                            ['implementation_filters', 'admin_rule'],
+                            ['implementation_filters', 'crisis_management']
+                        ];
+
+                        stringFields.forEach(([category, field]) => {
+                            if (f[category] && f[category][field]) {
+                                const oldVal = f[category][field];
+                                f[category][field] = ensureString(f[category][field]);
+                                if (field === 'parties') console.log(`DEBUG: Sanitized parties from ${JSON.stringify(oldVal)} to ${f[category][field]}`);
+                            }
+                        });
                     }
                     // Also check if high-level fields were returned directly (some models flatten the response)
                     if (jsonResponse.data_metrics && jsonResponse.data_metrics.linguistic_rarity) {
@@ -731,6 +781,7 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
     try {
         const { id } = req.params;
         const updateData = req.body;
+        console.log('DEBUG: Incoming annotation data for parties:', updateData.filters?.dialogue_logic?.parties);
 
         // Ensure we mark it as annotated
         updateData.isAnnotated = true;
