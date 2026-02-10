@@ -20,6 +20,7 @@ const AnnotationDashboard: React.FC = () => {
     const [processedCount, setProcessedCount] = useState(0);
     const [retryCount, setRetryCount] = useState(0);
     const MAX_RETRIES = 5;
+    const AUTO_DELAY_MS = 5000; // 5 second delay between consecutive auto analyses to avoid rate limiting
     const currentAyahRef = useRef<string | null>(null); // Track current ayah ID to prevent race conditions
     const autoModeRef = useRef(false); // Ref to access latest autoMode in async callbacks
 
@@ -111,9 +112,15 @@ const AnnotationDashboard: React.FC = () => {
     // Auto-trigger analysis when verse loads and autoMode is enabled
     useEffect(() => {
         if (autoMode && currentAyah && !analyzing && !loading) {
-            console.log(`🚀 [AUTO-MODE] Auto-triggering analysis for ${currentAyah.surahNumber}:${currentAyah.ayahNumber}`);
+            console.log(`🚀 [AUTO-MODE] Auto-triggering analysis for ${currentAyah.surahNumber}:${currentAyah.ayahNumber} (waiting ${AUTO_DELAY_MS / 1000}s)`);
             setRetryCount(0);
-            runAutoAnalysis();
+            setStatusMessage(`⏳ انتظار ${AUTO_DELAY_MS / 1000} ثوانٍ قبل التحليل التالي...`);
+            const delayTimer = setTimeout(() => {
+                if (autoModeRef.current) {
+                    runAutoAnalysis();
+                }
+            }, processedCount > 0 ? AUTO_DELAY_MS : 500); // First one starts fast, subsequent ones wait
+            return () => clearTimeout(delayTimer);
         }
     }, [currentAyah?._id, autoMode]);
 
@@ -200,8 +207,8 @@ const AnnotationDashboard: React.FC = () => {
             console.log(`✅ [AUTO-MODE] Saved ayah ${ayahId}. Total processed: ${processedCount + 1}`);
             setStatusMessage(`✅ تم الحفظ! (${processedCount + 1} آية) جاري تحميل الآية التالية...`);
 
-            // Load next verse immediately
-            await new Promise(r => setTimeout(r, 500)); // Small delay to prevent rate limiting
+            // Load next verse after a brief pause (main rate-limit delay happens before next analysis)
+            await new Promise(r => setTimeout(r, 1000));
             if (autoModeRef.current) {
                 loadNextAyah();
             }

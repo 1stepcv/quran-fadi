@@ -783,6 +783,50 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
         const updateData = req.body;
         console.log('DEBUG: Incoming annotation data for parties:', updateData.filters?.dialogue_logic?.parties);
 
+        // Sanitize: convert any arrays to comma-separated strings for String-type schema fields
+        const ensureStr = (val) => {
+            if (Array.isArray(val)) return val.join(', ');
+            if (val === null || val === undefined) return '';
+            return String(val);
+        };
+
+        if (updateData.filters) {
+            const f = updateData.filters;
+            const stringFields = [
+                ['dialogue_logic', 'parties'],
+                ['dialogue_logic', 'argument_category'],
+                ['dialogue_logic', 'tone'],
+                ['classification', 'verse_type'],
+                ['classification', 'revelation_type'],
+                ['classification', 'nature'],
+                ['classification', 'context'],
+                ['linguistic', 'discourse_pattern'],
+                ['linguistic', 'morphological_weight'],
+                ['thematic', 'internal_timeline'],
+                ['thematic', 'target_audience'],
+                ['thematic', 'argument_type'],
+                ['spatial_emotional', 'emotional_state'],
+                ['energetic', 'frequency_type'],
+                ['energetic', 'impact_level'],
+                ['social', 'interaction_type'],
+                ['social', 'dimension'],
+                ['universal_laws', 'law_type'],
+                ['universal_laws', 'formula'],
+                ['project_management', 'phase'],
+                ['project_management', 'success_law'],
+                ['relational', 'verse_connection'],
+                ['implementation_filters', 'admin_rule'],
+                ['implementation_filters', 'crisis_management'],
+                ['data_metrics', 'linguistic_rarity'],
+                ['root_mapping', 'functional_derivation'],
+            ];
+            stringFields.forEach(([category, field]) => {
+                if (f[category] && f[category][field] !== undefined) {
+                    f[category][field] = ensureStr(f[category][field]);
+                }
+            });
+        }
+
         // Ensure we mark it as annotated
         updateData.isAnnotated = true;
 
