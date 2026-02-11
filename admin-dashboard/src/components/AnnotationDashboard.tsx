@@ -99,8 +99,41 @@ const AnnotationDashboard: React.FC = () => {
 
     useEffect(() => {
         loadNextAyah();
+
+        // Auto-start auto mode after 3 seconds (gives time for initial load)
+        const autoStartTimer = setTimeout(() => {
+            console.log('▶️ Auto-starting auto mode...');
+            setAutoMode(true);
+            setProcessedCount(0);
+            setRetryCount(0);
+        }, 3000);
+
+        // Auto-refresh page every 15 minutes to prevent stale state
+        const refreshInterval = setInterval(() => {
+            console.log('🔄 15-minute auto-refresh triggered');
+            window.location.reload();
+        }, 15 * 60 * 1000); // 15 minutes
+
+        // Auto-reload when user returns to the tab after being away
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                console.log('👁️ Tab became visible again, checking state...');
+                setCurrentAyah(prev => {
+                    if (!prev) {
+                        console.log('🔄 Page was blank, reloading data...');
+                        setTimeout(() => loadNextAyah(), 500);
+                    }
+                    return prev;
+                });
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
         return () => {
             if (aiTimeoutRef.current) clearTimeout(aiTimeoutRef.current);
+            clearTimeout(autoStartTimer);
+            clearInterval(refreshInterval);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, []);
 
@@ -219,10 +252,12 @@ const AnnotationDashboard: React.FC = () => {
         }
     };
 
-    const loadNextAyah = async () => {
-        if (loading && currentAyah === null && statusMessage === '') {
+    const loadNextAyah = async (retryAttempt = 0) => {
+        const MAX_LOAD_RETRIES = 3;
+
+        if (loading && currentAyah === null && statusMessage === '' && retryAttempt === 0) {
             // Initial load - don't return early
-        } else if (loading && currentAyah === null) {
+        } else if (loading && currentAyah === null && retryAttempt === 0) {
             return; // Already loading
         }
 
@@ -233,8 +268,10 @@ const AnnotationDashboard: React.FC = () => {
         }
 
         setLoading(true);
-        setCurrentAyah(null);
-        setStatusMessage('');
+        if (retryAttempt === 0) {
+            setCurrentAyah(null);
+            setStatusMessage('');
+        }
 
         try {
             // Small delay to let database settle
@@ -256,11 +293,19 @@ const AnnotationDashboard: React.FC = () => {
 
             setupAyah(ayah);
 
-
-
         } catch (err: any) {
             console.error('Load error:', err);
-            setStatusMessage('خطأ في تحميل الآية: ' + err.message);
+
+            // Auto-retry on failure to prevent blank page
+            if (retryAttempt < MAX_LOAD_RETRIES) {
+                const delay = (retryAttempt + 1) * 2000; // 2s, 4s, 6s
+                console.log(`🔄 Load failed, retrying in ${delay / 1000}s (attempt ${retryAttempt + 1}/${MAX_LOAD_RETRIES})...`);
+                setStatusMessage(`❌ فشل التحميل. إعادة المحاولة في ${delay / 1000} ثانية... (${retryAttempt + 1}/${MAX_LOAD_RETRIES})`);
+                await new Promise(r => setTimeout(r, delay));
+                return loadNextAyah(retryAttempt + 1);
+            }
+
+            setStatusMessage('❌ خطأ في تحميل الآية: ' + err.message + ' — اضغط "تحديث" لإعادة المحاولة');
         } finally {
             setLoading(false);
         }
@@ -366,7 +411,12 @@ const AnnotationDashboard: React.FC = () => {
         if (loading) return <div className="flex items-center justify-center min-h-screen bg-slate-50"><p className="text-2xl animate-pulse">جاري التحميل من قاعدة البيانات... ⏳</p></div>;
         return (
             <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 gap-6">
-                <p className="text-3xl font-black text-blue-900 animate-bounce">تم الانتهاء من جميع الآيات! 🎉</p>
+                {statusMessage && (
+                    <p className={`text-xl font-bold ${statusMessage.includes('❌') ? 'text-red-600' : 'text-blue-900 animate-bounce'}`}>
+                        {statusMessage.includes('❌') ? statusMessage : 'تم الانتهاء من جميع الآيات! 🎉'}
+                    </p>
+                )}
+                {!statusMessage && <p className="text-3xl font-black text-blue-900 animate-bounce">تم الانتهاء من جميع الآيات! 🎉</p>}
                 <button
                     onClick={() => loadNextAyah()}
                     className="px-8 py-3 bg-blue-600 text-white rounded-xl font-bold shadow-lg hover:bg-blue-700 transition-all"
