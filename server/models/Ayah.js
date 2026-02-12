@@ -67,7 +67,7 @@ const AyahSchema = new mongoose.Schema({
 
     // 8. Cross-Root Mapping (الارتباط الجذري)
     root_mapping: {
-      binary_opposition: Boolean, // هل يوجد تضاد جذري
+      binary_opposition: String, // وصف التضاد الجذري
       functional_derivation: String // التمييز بين الثبات والحركة
     },
 

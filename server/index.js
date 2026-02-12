@@ -150,7 +150,7 @@ app.post('/api/gemini/analyze', async (req, res) => {
     "success_law": "القانون الرباني للنجاح"
   },
   "root_mapping": {
-    "binary_opposition": true,
+    "binary_opposition": "وصف التضاد الجذري في الآية / أو لا يوجد",
     "functional_derivation": "التمييز بين الثبات والحركة"
   },
   "universal_laws": {
@@ -344,7 +344,8 @@ app.post('/api/gemini/analyze', async (req, res) => {
                         ['project_management', 'success_law'],
                         ['relational', 'verse_connection'],
                         ['implementation_filters', 'admin_rule'],
-                        ['implementation_filters', 'crisis_management']
+                        ['implementation_filters', 'crisis_management'],
+                        ['root_mapping', 'binary_opposition']
                     ];
 
                     stringFields.forEach(([category, field]) => {
@@ -792,6 +793,7 @@ app.post('/api/ayah/:id/annotate', async (req, res) => {
                 ['implementation_filters', 'crisis_management'],
                 ['data_metrics', 'linguistic_rarity'],
                 ['root_mapping', 'functional_derivation'],
+                ['root_mapping', 'binary_opposition'],
             ];
             stringFields.forEach(([category, field]) => {
                 if (f[category] && f[category][field] !== undefined) {
