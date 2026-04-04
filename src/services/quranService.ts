@@ -60,34 +60,56 @@ export function getVersesByRoot(root: string): VerseWithInfo[] {
         .filter((v): v is VerseWithInfo => v !== null);
 }
 
+// Cache for normalized verses to speed up search
+interface CachedVerse {
+    text: string;
+    normalized: string;
+    noDiacritics: string;
+}
+let cachedVerses: CachedVerse[] | null = null;
+
+function getCachedVerses() {
+    if (!cachedVerses) {
+        cachedVerses = verses.map(v => ({
+            text: v.text,
+            normalized: normalizeArabic(v.text),
+            noDiacritics: removeDiacritics(v.text)
+        }));
+    }
+    return cachedVerses;
+}
+
 /**
  * Search for verses containing a specific word or phrase
  */
 export function searchVerses(query: string): VerseWithInfo[] {
     const normalizedQuery = normalizeArabic(query);
     const queryWithoutDiacritics = removeDiacritics(query);
+    const vCache = getCachedVerses();
 
-    return verses
-        .filter(verse => {
-            const normalizedText = normalizeArabic(verse.text);
-            const textWithoutDiacritics = removeDiacritics(verse.text);
+    const matchingIndices: number[] = [];
+    for (let i = 0; i < vCache.length; i++) {
+        const cv = vCache[i];
+        if (cv.normalized.includes(normalizedQuery) ||
+            cv.noDiacritics.includes(queryWithoutDiacritics) ||
+            cv.text.includes(query)) {
+            matchingIndices.push(i);
+        }
+    }
 
-            return normalizedText.includes(normalizedQuery) ||
-                textWithoutDiacritics.includes(queryWithoutDiacritics) ||
-                verse.text.includes(query);
-        })
-        .map(verse => {
-            const [surahNum, ayahNum] = verse.verseKey.split(':').map(Number);
-            const surahInfo = surahNames[surahNum as keyof typeof surahNames] || { arabic: '', english: '' };
+    return matchingIndices.map(i => {
+        const verse = verses[i];
+        const [surahNum, ayahNum] = verse.verseKey.split(':').map(Number);
+        const surahInfo = surahNames[surahNum as keyof typeof surahNames] || { arabic: '', english: '' };
 
-            return {
-                ...verse,
-                surahName: surahInfo.english,
-                surahNameAr: surahInfo.arabic,
-                surahNumber: surahNum,
-                ayahNumber: ayahNum,
-            };
-        });
+        return {
+            ...verse,
+            surahName: surahInfo.english,
+            surahNameAr: surahInfo.arabic,
+            surahNumber: surahNum,
+            ayahNumber: ayahNum,
+        };
+    });
 }
 
 /**
@@ -223,24 +245,26 @@ export function getGroupsForKeywords(
         normalized: normalizeArabic(k),
         noDiacritics: removeDiacritics(k)
     }));
+    
+    // Single pass through all verses using cache
+    const vCache = getCachedVerses();
 
-    // Single pass through all verses
-    for (const verse of verses) {
-        const normalizedVerse = normalizeArabic(verse.text);
-        const verseNoDiacritics = removeDiacritics(verse.text);
-
+    for (let i = 0; i < vCache.length; i++) {
+        const cv = vCache[i];
+        
         // Check against each keyword
         for (const kw of normalizedKeywords) {
             // Check for match
-            const isMatch = normalizedVerse.includes(kw.normalized) ||
-                verseNoDiacritics.includes(kw.noDiacritics) ||
-                verse.text.includes(kw.original);
+            const isMatch = cv.normalized.includes(kw.normalized) ||
+                cv.noDiacritics.includes(kw.noDiacritics) ||
+                cv.text.includes(kw.original);
 
             if (isMatch) {
                 if (!groups[kw.original]) {
                     groups[kw.original] = [];
                 }
 
+                const verse = verses[i];
                 const [surahNum, ayahNum] = verse.verseKey.split(':').map(Number);
                 const surahInfo = surahNames[surahNum as keyof typeof surahNames] || { arabic: '', english: '' };
 

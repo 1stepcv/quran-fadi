@@ -12,7 +12,6 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { RootSearchScreen } from './src/screens/RootSearchScreen';
 import { SurahListScreen } from './src/screens/SurahListScreen';
 import { QuranReaderScreen } from './src/screens/QuranReaderScreen';
-import { AdvancedFilterScreen } from './src/screens/AdvancedFilterScreen';
 import { theme } from './src/styles/theme';
 
 // Prevent auto-hiding splash screen
@@ -29,7 +28,6 @@ export type RootStackParamList = {
   };
   SurahList: undefined;
   QuranReader: { surahNumber: number; surahName: string };
-  AdvancedFilter: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -123,14 +121,7 @@ export default function App() {
                 title: 'القرآن الكريم',
               }}
             />
-            <Stack.Screen
-              name="AdvancedFilter"
-              component={AdvancedFilterScreen}
-              options={{
-                title: 'البحث المتقدم',
-                animation: 'slide_from_bottom',
-              }}
-            />
+
           </Stack.Navigator>
         </NavigationContainer>
       </GestureHandlerRootView>

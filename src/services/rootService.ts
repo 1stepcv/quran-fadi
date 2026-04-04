@@ -67,32 +67,42 @@ function stripSuffixes(word: string): string {
     return result;
 }
 
+const rootCache = new Map<string, string | null>();
+
 /**
  * Find the root of an Arabic word
  * Returns the trilateral root if found, null otherwise
  */
 export function findRoot(word: string): string | null {
+    if (rootCache.has(word)) {
+        return rootCache.get(word) || null;
+    }
+
     // First, normalize the word
     const normalized = normalizeArabic(word);
 
     // Try direct lookup first
     if (wordToRoot[word]) {
+        rootCache.set(word, wordToRoot[word]);
         return wordToRoot[word];
     }
 
     if (wordToRoot[normalized]) {
+        rootCache.set(word, wordToRoot[normalized]);
         return wordToRoot[normalized];
     }
 
     // Try stripping prefixes
     const stripped = stripPrefixes(normalized);
     if (wordToRoot[stripped]) {
+        rootCache.set(word, wordToRoot[stripped]);
         return wordToRoot[stripped];
     }
 
     // Try stripping suffixes too
     const fullyStripped = stripSuffixes(stripped);
     if (wordToRoot[fullyStripped]) {
+        rootCache.set(word, wordToRoot[fullyStripped]);
         return wordToRoot[fullyStripped];
     }
 
@@ -104,11 +114,13 @@ export function findRoot(word: string): string | null {
                 normalizedDerivative === stripped ||
                 normalizedDerivative === fullyStripped ||
                 derivInfo.word === word) {
+                rootCache.set(word, root);
                 return root;
             }
         }
     }
 
+    rootCache.set(word, null);
     return null;
 }
 

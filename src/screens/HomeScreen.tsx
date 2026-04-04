@@ -33,7 +33,6 @@ type RootStackParamList = {
     };
     SurahList: undefined;
     QuranReader: { surahNumber: number; surahName: string };
-    AdvancedFilter: undefined;
 };
 
 type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
@@ -391,6 +390,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // Render clickable text with highlighting
     // rootsToHighlight: if provided, highlight words whose root matches any of these roots
     const renderClickableText = (text: string, wordsToHighlight: string[], onWordClick: (word: string) => void, rootsToHighlight?: string[]) => {
+        // Pre-normalize highlights to avoid recalculating per word
+        const normalizedHighlights = wordsToHighlight.map(h => normalizeArabic(h)).filter(h => h.length > 1);
+        
         const words = text.split(/(\s+)/);
         return words.map((word, index) => {
             const cleanWord = word.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
@@ -405,12 +407,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                     }
                 }
 
-                // Fallback: substring matching with normalization
+                // Fallback: substring matching with pre-normalized highlights
                 if (!isMatch) {
                     const normalizedWord = normalizeArabic(cleanWord);
-                    for (const highlight of wordsToHighlight) {
-                        const normalizedHighlight = normalizeArabic(highlight);
-                        if ((normalizedWord.includes(normalizedHighlight) || normalizedHighlight.includes(normalizedWord)) && normalizedHighlight.length > 1) {
+                    for (const normalizedHighlight of normalizedHighlights) {
+                        if (normalizedWord.includes(normalizedHighlight) || normalizedHighlight.includes(normalizedWord)) {
                             isMatch = true;
                             break;
                         }
@@ -616,16 +617,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                         >
                             <Text style={styles.navButtonText}>✨ الأسماء</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[
-                                styles.navButton,
-                                styles.advancedButton,
-                                isMobile && styles.navButtonMobile
-                            ]}
-                            onPress={() => navigation.navigate('AdvancedFilter')}
-                        >
-                            <Text style={styles.navButtonText}>🔬 متقدم</Text>
-                        </TouchableOpacity>
+
                     </View>
                 </View>
             </View>
