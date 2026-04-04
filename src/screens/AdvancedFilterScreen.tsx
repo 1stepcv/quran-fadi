@@ -4,7 +4,7 @@ import {
     View,
     Text,
     StyleSheet,
-    SafeAreaView,
+
     ScrollView,
     TouchableOpacity,
     FlatList,
@@ -12,6 +12,7 @@ import {
     useWindowDimensions,
     Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { theme } from '../styles/theme';
 

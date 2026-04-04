@@ -4,7 +4,7 @@ import {
     View,
     Text,
     StyleSheet,
-    SafeAreaView,
+
     StatusBar,
     ScrollView,
     TouchableOpacity,
@@ -15,8 +15,9 @@ import {
     useWindowDimensions,
     TouchableWithoutFeedback,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { findRoot, getRootData } from '../services/rootService';
+import { findRoot, getRootData, normalizeArabic } from '../services/rootService';
 import { groupVersesByDerivative, searchVerses, getGroupsForKeywords, getVerse, getAdjacentVerse, VerseWithInfo } from '../services/quranService';
 import { theme } from '../styles/theme';
 import { namesOfAllah } from '../data/namesOfAllah';
@@ -75,6 +76,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // Search results state
     const [searchResults, setSearchResults] = useState<{
         root: string;
+        roots: string[];
         searchWord: string;
         derivatives: string[];
         groupedVerses: Record<string, VerseResult[]>;
@@ -103,66 +105,87 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         setSurahTypeFilter('all');
 
         try {
-            const root = findRoot(query);
+            // Split by comma (Latin , or Arabic ،) and trim each word
+            const words = query.split(/[,،]/).map(w => w.trim()).filter(w => w.length > 0);
 
-            if (root) {
-                const rootData = getRootData(root);
-                if (rootData) {
-                    const groupedVerses = groupVersesByDerivative(root);
+            if (words.length === 0) return;
 
-                    // Add surah type and expand arrays to each verse
-                    const enrichedGroupedVerses: Record<string, VerseResult[]> = {};
-                    for (const [deriv, verses] of Object.entries(groupedVerses)) {
-                        enrichedGroupedVerses[deriv] = verses.map(v => {
-                            const surahNum = parseInt(v.verseKey.split(':')[0]);
-                            return {
-                                verseKey: v.verseKey,
-                                text: v.text,
-                                surahName: v.surahNameAr,
-                                derivative: deriv,
-                                surahType: surahsMap[surahNum]?.type || 'مكية',
-                                prevVerses: [],
-                                nextVerses: []
-                            };
-                        });
+            // Collect results from all words
+            const allGroupedVerses: Record<string, VerseResult[]> = {};
+            const allDerivatives: string[] = [];
+            const foundRoots: string[] = [];
+            const notFound: string[] = [];
+
+            for (const word of words) {
+                const root = findRoot(word);
+
+                if (root) {
+                    const rootData = getRootData(root);
+                    if (rootData) {
+                        if (!foundRoots.includes(root)) {
+                            foundRoots.push(root);
+                        }
+                        const groupedVerses = groupVersesByDerivative(root);
+
+                        for (const [deriv, verses] of Object.entries(groupedVerses)) {
+                            if (!allGroupedVerses[deriv]) {
+                                allDerivatives.push(deriv);
+                                allGroupedVerses[deriv] = verses.map(v => {
+                                    const surahNum = parseInt(v.verseKey.split(':')[0]);
+                                    return {
+                                        verseKey: v.verseKey,
+                                        text: v.text,
+                                        surahName: v.surahNameAr,
+                                        derivative: deriv,
+                                        surahType: surahsMap[surahNum]?.type || 'مكية',
+                                        prevVerses: [],
+                                        nextVerses: []
+                                    };
+                                });
+                            }
+                        }
+                        continue;
                     }
+                }
 
-                    setSearchResults({
-                        root,
-                        searchWord: query,
-                        derivatives: rootData.derivatives.map(d => d.word),
-                        groupedVerses: enrichedGroupedVerses
+                // Fallback: direct text search for this word
+                const directVerses = searchVerses(word);
+                if (directVerses.length > 0) {
+                    allDerivatives.push(word);
+                    allGroupedVerses[word] = directVerses.map(v => {
+                        const surahNum = parseInt(v.verseKey.split(':')[0]);
+                        return {
+                            verseKey: v.verseKey,
+                            text: v.text,
+                            surahName: v.surahNameAr,
+                            derivative: word,
+                            surahType: surahsMap[surahNum]?.type || 'مكية' as const,
+                            prevVerses: [] as VerseWithInfo[],
+                            nextVerses: [] as VerseWithInfo[]
+                        };
                     });
-                    return;
+                } else {
+                    notFound.push(word);
                 }
             }
 
-            // Fallback: direct search
-            const verses = searchVerses(query);
-            if (verses.length > 0) {
-                const enrichedVerses = verses.map(v => {
-                    const surahNum = parseInt(v.verseKey.split(':')[0]);
-                    return {
-                        verseKey: v.verseKey,
-                        text: v.text,
-                        surahName: v.surahNameAr,
-                        derivative: query,
-                        surahType: surahsMap[surahNum]?.type || 'مكية' as const,
-                        prevVerses: [] as VerseWithInfo[],
-                        nextVerses: [] as VerseWithInfo[]
-                    };
+            if (Object.keys(allGroupedVerses).length > 0) {
+                const rootDisplay = foundRoots.length > 0 ? foundRoots.join(' ، ') : words.join(' ، ');
+                setSearchResults({
+                    root: rootDisplay,
+                    roots: foundRoots,
+                    searchWord: words.join(' ، '),
+                    derivatives: allDerivatives,
+                    groupedVerses: allGroupedVerses
                 });
 
-                setSearchResults({
-                    root: query,
-                    searchWord: query,
-                    derivatives: [query],
-                    groupedVerses: { [query]: enrichedVerses }
-                });
+                if (notFound.length > 0) {
+                    setError(`لم يتم العثور على نتائج للكلمات: ${notFound.join('، ')}`);
+                }
                 return;
             }
 
-            setError(`لم يتم العثور على نتائج للكلمة "${query}"`);
+            setError(`لم يتم العثور على نتائج للكلمات "${query}"`);
             setSearchResults(null);
         } catch (err) {
             setError('حدث خطأ أثناء البحث');
@@ -366,17 +389,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     }, []);
 
     // Render clickable text with highlighting
-    const renderClickableText = (text: string, wordsToHighlight: string[], onWordClick: (word: string) => void) => {
+    // rootsToHighlight: if provided, highlight words whose root matches any of these roots
+    const renderClickableText = (text: string, wordsToHighlight: string[], onWordClick: (word: string) => void, rootsToHighlight?: string[]) => {
         const words = text.split(/(\s+)/);
         return words.map((word, index) => {
             const cleanWord = word.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
             let isMatch = false;
 
-            for (const highlight of wordsToHighlight) {
-                const cleanHighlight = highlight.replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, '');
-                if ((cleanWord.includes(cleanHighlight) || cleanHighlight.includes(cleanWord)) && word.trim().length > 1) {
-                    isMatch = true;
-                    break;
+            if (cleanWord.trim().length > 1) {
+                // Primary: root-based matching (most accurate for Arabic)
+                if (rootsToHighlight && rootsToHighlight.length > 0) {
+                    const wordRoot = findRoot(cleanWord);
+                    if (wordRoot && rootsToHighlight.includes(wordRoot)) {
+                        isMatch = true;
+                    }
+                }
+
+                // Fallback: substring matching with normalization
+                if (!isMatch) {
+                    const normalizedWord = normalizeArabic(cleanWord);
+                    for (const highlight of wordsToHighlight) {
+                        const normalizedHighlight = normalizeArabic(highlight);
+                        if ((normalizedWord.includes(normalizedHighlight) || normalizedHighlight.includes(normalizedWord)) && normalizedHighlight.length > 1) {
+                            isMatch = true;
+                            break;
+                        }
+                    }
                 }
             }
 
@@ -398,7 +436,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // Render verse card with arrows - verses flow inline
     const renderVerseItem = (item: VerseResult) => {
         const [surah, ayah] = item.verseKey.split(':');
-        const highlightList = selectedDerivatives.size > 0 ? Array.from(selectedDerivatives) : [item.derivative];
+        const highlightList = selectedDerivatives.size > 0 ? Array.from(selectedDerivatives) : (searchResults?.derivatives || [item.derivative]);
 
         // Build continuous text: prev verses + main verse + next verses
         const allVerses: Array<{ text: string; verseKey: string; isMain?: boolean }> = [
@@ -441,7 +479,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                             {allVerses.map((v, idx) => (
                                 <Text key={idx}>
                                     {v.isMain
-                                        ? renderClickableText(v.text, highlightList, handleWordClick)
+                                        ? renderClickableText(v.text, highlightList, handleWordClick, searchResults?.roots)
                                         : renderClickableText(v.text, [], handleWordClick)
                                     }
                                     <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
@@ -512,7 +550,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                             {allVerses.map((v, idx) => (
                                 <Text key={idx}>
                                     {v.isMain
-                                        ? renderClickableText(v.text, [popupWord], handleWordClick)
+                                        ? renderClickableText(v.text, [popupWord], handleWordClick, popupRoot ? [popupRoot] : undefined)
                                         : renderClickableText(v.text, [], handleWordClick)
                                     }
                                     <Text style={v.isMain ? styles.mainVerseNumber : styles.adjacentVerseNumber}>
@@ -548,7 +586,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                     <View style={[styles.searchGroup, isMobile && styles.searchGroupMobile]}>
                         <TextInput
                             style={styles.searchInput}
-                            placeholder="ابحث عن كلمة عربية..."
+                            placeholder="ابحث عن كلمة أو عدة كلمات مفصولة بفاصلة..."
                             placeholderTextColor={theme.colors.textSecondary}
                             value={searchQuery}
                             onChangeText={setSearchQuery}
