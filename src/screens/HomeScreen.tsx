@@ -22,6 +22,7 @@ import { groupVersesByDerivative, searchVerses, getGroupsForKeywords, getVerse, 
 import { theme } from '../styles/theme';
 import { namesOfAllah } from '../data/namesOfAllah';
 import { surahsMap } from '../data/surahsData';
+import { commandsAndProhibitions } from '../data/commandsAndProhibitions';
 
 type RootStackParamList = {
     Home: undefined;
@@ -209,6 +210,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             searchWord: '',
             derivatives: namesOfAllah,
             groupedVerses: getGroupsForKeywords(namesOfAllah)
+        });
+    }, [navigation]);
+
+    const handleCommandsAndProhibitions = useCallback(() => {
+        navigation.navigate('RootSearch', {
+            root: 'الأوامر والنواهي',
+            searchWord: '',
+            derivatives: commandsAndProhibitions,
+            groupedVerses: getGroupsForKeywords(commandsAndProhibitions)
         });
     }, [navigation]);
 
@@ -618,6 +628,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                             <Text style={styles.navButtonText}>✨ الأسماء</Text>
                         </TouchableOpacity>
 
+                        <TouchableOpacity
+                            style={[
+                                styles.navButton,
+                                styles.commandsButton,
+                                isMobile && styles.navButtonMobile
+                            ]}
+                            onPress={handleCommandsAndProhibitions}
+                        >
+                            <Text style={styles.navButtonText}>⚖️ أوامر و نواهي</Text>
+                        </TouchableOpacity>
+
                     </View>
                 </View>
             </View>
@@ -934,6 +955,9 @@ const styles = StyleSheet.create({
     },
     namesButton: {
         backgroundColor: theme.colors.secondary,
+    },
+    commandsButton: {
+        backgroundColor: '#7c3aed', // Purple for commands/prohibitions
     },
     advancedButton: {
         backgroundColor: '#7c3aed', // Purple for advanced
