@@ -1,7 +1,30 @@
 {
   "name": "quran-fadi",
   "version": "1.0.0",
+  "description": "Quran Mind Map (خريطة القرآن) — Offline-first Expo/React Native & Web app for exploring the Quran by Arabic roots, morphological derivatives, Names of Allah, Commands & Prohibitions, and an interactive Surah reader.",
   "main": "index.ts",
+  "author": "YAHYAOUI FADI",
+  "license": "MIT",
+  "homepage": "https://github.com/1stepcv/quran-fadi#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1stepcv/quran-fadi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1stepcv/quran-fadi/issues"
+  },
+  "keywords": [
+    "quran",
+    "quran-search",
+    "arabic-roots",
+    "mind-map",
+    "names-of-allah",
+    "islam",
+    "expo",
+    "react-native",
+    "react-native-web",
+    "typescript"
+  ],
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
